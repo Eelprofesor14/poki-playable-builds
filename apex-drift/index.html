@@ -1,0 +1,1929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>APEX DRIFT — 10-Biome Arcade Drift Racer</title>
+  <script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
+  <style>
+    :root {
+      --bg-0: #181116;
+      --panel: rgba(20, 15, 24, 0.92);
+      --border: rgba(251, 146, 60, 0.34);
+      --border-hi: rgba(251, 191, 36, 0.8);
+      --amber: #f97316;
+      --gold: #fbbf24;
+      --cyan: #38bdf8;
+      --rose: #fb7185;
+      --emerald: #34d399;
+      --text: #fff7ed;
+      --muted: #cbd5e1;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg-0); color: var(--text);
+      font-family: var(--font); touch-action: none;
+    }
+
+    #game-root {
+      position: relative; width: 100%; height: 100%; overflow: hidden;
+      background: linear-gradient(160deg, #2b1820 0%, #140f18 100%);
+    }
+
+    canvas#track { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    /* Always-accessible Top-Right Audio Controls */
+    #global-audio {
+      position: absolute;
+      top: calc(10px + env(safe-area-inset-top, 0px));
+      right: 14px;
+      display: flex; align-items: center; gap: 7px;
+      z-index: 30; pointer-events: auto;
+    }
+
+    /* Live HUD */
+    #hud {
+      position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0;
+      padding: 10px 104px 10px 14px; display: none; align-items: center; justify-content: space-between;
+      gap: 8px; pointer-events: none; z-index: 10;
+    }
+    .hud-group { display: flex; align-items: center; gap: 7px; pointer-events: auto; }
+    .hud-pill {
+      display: flex; align-items: center; gap: 7px;
+      background: rgba(18, 13, 22, 0.85); border: 1px solid var(--border);
+      border-radius: 11px; padding: 6px 10px; backdrop-filter: blur(8px);
+      font-size: 13px; font-weight: 800; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42);
+    }
+
+    .bar-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 84px; }
+    .bar-label { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); font-family: var(--mono); }
+    .bar-track { width: 100%; height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; transition: width 0.09s linear; }
+    .bar-nitro { background: linear-gradient(90deg, #0ea5e9, #38bdf8, #a78bfa); }
+    .bar-hp { background: linear-gradient(90deg, #ef4444, #f97316, #34d399); }
+
+    .val-gold { color: var(--gold); font-family: var(--mono); }
+    .val-cyan { color: var(--cyan); font-family: var(--mono); }
+    .val-amber { color: var(--amber); font-family: var(--mono); }
+
+    .icon-btn {
+      width: 38px; height: 38px; border-radius: 10px;
+      border: 1px solid var(--border); background: rgba(18, 13, 22, 0.88);
+      color: var(--text); font-size: 15px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+    .icon-btn:hover { border-color: var(--border-hi); }
+    .icon-btn:active { transform: scale(0.92); }
+    .icon-btn.off { opacity: 0.48; }
+
+    /* Center Drift Telemetry & Wrong-Way Alert */
+    #drift-hud {
+      position: absolute; top: calc(66px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+      pointer-events: none; z-index: 9; display: flex; flex-direction: column;
+      align-items: center; opacity: 0; transition: opacity 0.16s ease;
+    }
+    #drift-hud.visible { opacity: 1; }
+    .drift-pts {
+      font-family: var(--mono); font-size: 26px; font-weight: 900;
+      color: var(--gold); text-shadow: 0 0 20px rgba(249, 115, 22, 0.8);
+      letter-spacing: 0.03em;
+    }
+    .drift-label { font-family: var(--mono); font-size: 11px; font-weight: 800; color: #fed7aa; letter-spacing: 0.1em; }
+
+    #wrong-way {
+      position: absolute; top: calc(114px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+      background: rgba(159, 18, 57, 0.92); border: 2px solid #fda4af; color: #fff;
+      padding: 6px 16px; border-radius: 99px; font-family: var(--mono); font-size: 13px; font-weight: 900;
+      letter-spacing: 0.08em; pointer-events: none; z-index: 12; display: none;
+      box-shadow: 0 0 24px rgba(244, 63, 94, 0.65); animation: pulseWarn 0.7s infinite ease-in-out;
+      white-space: nowrap;
+    }
+    #wrong-way.visible { display: block; }
+    @keyframes pulseWarn { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
+
+    /* Desktop Non-Touch Key Indicator */
+    #desktop-keys {
+      position: absolute; right: 14px; bottom: 14px; display: none; gap: 8px;
+      pointer-events: none; z-index: 11;
+    }
+    #desktop-keys.visible { display: flex; }
+    .key-pill {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(18, 13, 22, 0.85); border: 1px solid var(--border);
+      border-radius: 10px; padding: 6px 10px; font-family: var(--mono); font-size: 11.5px; font-weight: 800; color: var(--muted);
+    }
+    .key-pill.ready { border-color: var(--cyan); color: #fff; box-shadow: 0 0 14px rgba(56, 189, 248, 0.45); }
+    .key-cap { padding: 2px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.15); color: #fff; font-size: 10px; }
+
+    /* Mobile Touch Controls (Hidden on Desktop) */
+    #touch-controls {
+      position: absolute; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      padding: 0 16px; display: none; justify-content: space-between; align-items: flex-end;
+      pointer-events: none; z-index: 12;
+    }
+    #touch-controls.visible { display: flex; }
+    .steer-group { display: flex; gap: 12px; pointer-events: auto; }
+    .touch-btn {
+      width: 68px; height: 68px; border-radius: 50%;
+      border: 2px solid rgba(251, 146, 60, 0.55);
+      background: rgba(20, 14, 24, 0.78); color: #fff;
+      font-size: 22px; font-weight: 900; font-family: var(--mono);
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: auto; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
+      transition: transform 0.08s ease, border-color 0.08s ease;
+    }
+    .touch-btn.nitro { border-color: var(--cyan); background: radial-gradient(circle, #0284c7, #1e1b4b); width: 74px; height: 74px; font-size: 12px; flex-direction: column; }
+    .touch-btn:active, .touch-btn.pressed { transform: scale(0.92); border-color: #fde047; box-shadow: 0 0 18px rgba(251, 191, 36, 0.55); }
+
+    /* Overlays */
+    .overlay {
+      position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+      padding: calc(56px + env(safe-area-inset-top, 0px)) 14px 14px;
+      z-index: 20; background: rgba(12, 8, 16, 0.62); backdrop-filter: blur(6px);
+    }
+    .overlay.active { display: flex; }
+
+    .card {
+      position: relative; width: min(580px, 100%); max-height: calc(100vh - 72px); overflow-y: auto;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 20px;
+      padding: 22px 20px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .card-wide { width: min(860px, 100%); }
+
+    .modal-close {
+      position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 9px;
+      border: 1px solid rgba(251, 146, 60, 0.35); background: rgba(30, 20, 34, 0.9);
+      color: var(--text); font-size: 16px; font-weight: 800; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; z-index: 2;
+    }
+    .modal-close:hover { border-color: var(--border-hi); }
+
+    .title-logo {
+      font-size: clamp(26px, 5.5vw, 42px); font-weight: 900; font-style: italic;
+      letter-spacing: 0.06em; text-align: center; margin: 0 0 6px;
+      background: linear-gradient(135deg, #fef08a 0%, #fb923c 50%, #fb7185 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 18px rgba(249, 115, 22, 0.42));
+    }
+
+    .subtitle { text-align: center; color: var(--muted); font-size: 13.5px; margin: 0 0 14px; line-height: 1.42; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 9px; justify-content: center; margin-top: 12px; }
+
+    .btn {
+      border: 1px solid var(--border); background: rgba(32, 22, 38, 0.92);
+      color: var(--text); font-family: var(--font); font-size: 13.5px; font-weight: 800;
+      padding: 11px 16px; border-radius: 12px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px;
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--border-hi); transform: translateY(-1px); }
+    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #f97316, #e11d48);
+      border-color: rgba(253, 186, 116, 0.75);
+      box-shadow: 0 8px 24px rgba(249, 115, 22, 0.38); color: #fff; flex: 1 1 180px;
+    }
+    .btn-gold { background: linear-gradient(135deg, #d97706, #fbbf24); border-color: rgba(254, 240, 138, 0.7); color: #1c1018; }
+    .btn-cyan { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: rgba(125, 211, 252, 0.65); color: #fff; }
+
+    .badge-count {
+      display: none; align-items: center; justify-content: center;
+      min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px;
+      background: var(--emerald); color: #042f2e;
+      font-family: var(--mono); font-size: 11px; font-weight: 900;
+    }
+    .badge-count.show { display: inline-flex; }
+
+    .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 8px; margin: 12px 0; }
+    .stat-box { background: rgba(12, 8, 16, 0.78); border: 1px solid rgba(251, 146, 60, 0.2); border-radius: 11px; padding: 9px 10px; text-align: center; }
+    .stat-box .k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat-box .v { font-size: 19px; font-weight: 800; font-family: var(--mono); margin-top: 2px; }
+
+    .track-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 10px 0 6px; }
+    .track-btn {
+      padding: 7px 4px; border-radius: 10px; border: 1px solid rgba(251, 146, 60, 0.24);
+      background: rgba(26, 18, 32, 0.84); color: var(--muted); font-size: 11px; font-weight: 800;
+      font-family: var(--mono); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    }
+    .track-btn.active { border-color: var(--gold); color: #fff; background: rgba(249, 115, 22, 0.28); box-shadow: 0 0 12px rgba(249, 115, 22, 0.35); }
+    .track-btn:disabled { opacity: 0.34; cursor: not-allowed; }
+    .biome-banner { text-align: center; font-size: 12px; font-weight: 800; color: var(--gold); margin-bottom: 6px; font-family: var(--mono); }
+
+    /* Garage */
+    .garage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 9px; max-height: 44vh; overflow-y: auto; padding-right: 4px; }
+    .gar-item {
+      background: rgba(14, 10, 20, 0.88); border: 1px solid rgba(251, 146, 60, 0.24);
+      border-radius: 13px; padding: 11px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+    }
+    .gar-item.selected { border-color: var(--gold); box-shadow: 0 0 16px rgba(251, 191, 36, 0.25); }
+    .gar-item.can-buy { border-color: rgba(52, 211, 153, 0.55); box-shadow: 0 0 14px rgba(52, 211, 153, 0.16); }
+    .gar-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .gar-name { font-size: 13.5px; font-weight: 800; display: flex; align-items: center; gap: 7px; }
+    .car-swatch {
+      position: relative; width: 28px; height: 15px; border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.45); flex-shrink: 0; overflow: hidden;
+    }
+    .car-swatch-stripe { position: absolute; left: 2px; right: 2px; top: 5px; height: 3px; }
+    .car-swatch-cab { position: absolute; left: 8px; width: 10px; top: 2px; bottom: 2px; border-radius: 2px; background: #0f172a; }
+    .gar-tag { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 99px; background: rgba(251, 146, 60, 0.18); color: var(--gold); }
+    .gar-desc { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+    .gar-buy {
+      width: 100%; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(251, 146, 60, 0.45);
+      background: rgba(249, 115, 22, 0.22); color: #fff; font-family: var(--mono); font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .gar-buy:disabled { opacity: 0.4; cursor: not-allowed; background: rgba(30, 25, 36, 0.55); border-color: rgba(148, 163, 184, 0.2); }
+
+    .tab-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .tab-btn { padding: 6px 12px; border-radius: 9px; border: 1px solid rgba(251, 146, 60, 0.24); background: rgba(18, 13, 22, 0.8); color: var(--muted); font-size: 12px; font-weight: 800; cursor: pointer; }
+    .tab-btn.active { color: #fff; border-color: var(--gold); background: rgba(249, 115, 22, 0.22); }
+
+    .lang-bar { display: flex; justify-content: center; gap: 6px; margin-top: 10px; }
+    .lang-chip { padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(251, 146, 60, 0.25); background: rgba(18, 13, 22, 0.8); color: var(--muted); font-size: 11px; font-weight: 700; cursor: pointer; }
+    .lang-chip.active { border-color: var(--gold); color: #fff; background: rgba(249, 115, 22, 0.22); }
+    .hint-line { text-align: center; font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+
+    #toast {
+      position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+      background: rgba(20, 14, 24, 0.96); border: 1px solid var(--gold); color: #fff;
+      padding: 9px 16px; border-radius: 99px; font-size: 13px; font-weight: 800;
+      opacity: 0; pointer-events: none; z-index: 40; transition: opacity 0.2s ease, transform 0.2s ease;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55); white-space: nowrap;
+      max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 620px) {
+      #global-audio { top: calc(8px + env(safe-area-inset-top, 0px)); right: 8px; gap: 4px; }
+      #hud { padding: 8px 82px 8px 8px; gap: 4px; }
+      .hud-group { gap: 4px; min-width: 0; }
+      .hud-pill { padding: 4px 6px; font-size: 11px; gap: 4px; }
+      .bar-wrap { min-width: 44px; }
+      .icon-btn { width: 32px; height: 32px; font-size: 13px; }
+      .card { padding: 16px 14px; }
+      .garage-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 480px) {
+      #hud-spd-wrap { display: none; }
+    }
+    @media (max-height: 550px) {
+      .card { padding: 14px 16px; }
+      .title-logo { font-size: 24px; margin-bottom: 4px; }
+      .subtitle { font-size: 12px; margin-bottom: 8px; }
+      .stat-grid { margin: 7px 0; }
+      .stat-box { padding: 6px 8px; }
+      .stat-box .v { font-size: 16px; }
+      .track-grid { margin: 6px 0 4px; gap: 5px; }
+      .track-btn { padding: 5px 3px; }
+      .btn { min-height: 38px; padding: 8px 13px; }
+      .garage-grid { max-height: 32vh; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="track"></canvas>
+
+    <!-- Always-Accessible Top-Right Audio Controls -->
+    <div id="global-audio">
+      <button id="btn-bgm" class="icon-btn" type="button" title="Music">🎵</button>
+      <button id="btn-mute" class="icon-btn" type="button" title="SFX">🔊</button>
+    </div>
+
+    <!-- Live HUD -->
+    <div id="hud">
+      <div class="hud-group">
+        <div class="hud-pill">
+          <div class="bar-wrap">
+            <div class="bar-label"><span data-i18n="nitro">NITRO</span><span id="hud-nitro-txt">50%</span></div>
+            <div class="bar-track"><div id="hud-nitro-bar" class="bar-fill bar-nitro" style="width:50%"></div></div>
+          </div>
+        </div>
+        <div class="hud-pill">
+          <div class="bar-wrap">
+            <div class="bar-label"><span data-i18n="armor">CHASSIS</span><span id="hud-hp-txt">100%</span></div>
+            <div class="bar-track"><div id="hud-hp-bar" class="bar-fill bar-hp" style="width:100%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-pill">
+          <span style="color:var(--gold);">★</span>
+          <span id="hud-score" class="val-gold">0</span>
+          <span style="opacity:.35;">|</span>
+          <span id="hud-lap" class="val-cyan">LAP 1/2</span>
+          <span id="hud-spd-wrap" style="display:inline-flex;align-items:center;gap:5px;">
+            <span style="opacity:.35;">|</span>
+            <span id="hud-spd" class="val-amber">0 KM/H</span>
+          </span>
+        </div>
+        <button id="btn-pause" class="icon-btn" type="button" title="Pause (P)">⏸</button>
+      </div>
+    </div>
+
+    <div id="drift-hud">
+      <div id="drift-pts" class="drift-pts">+0 ×1</div>
+      <div id="drift-label" class="drift-label" data-i18n="driftWord">APEX DRIFT</div>
+    </div>
+    <div id="wrong-way" data-i18n="wrongWay">WRONG WAY! ↺</div>
+
+    <!-- Desktop Non-Touch Key Indicator -->
+    <div id="desktop-keys">
+      <div class="key-pill"><span class="key-cap">A/D</span><span data-i18n="steerWord">STEER</span></div>
+      <div id="dk-nitro" class="key-pill"><span class="key-cap">SPACE</span><span id="dk-nitro-txt">NITRO</span></div>
+    </div>
+
+    <!-- Mobile Touch Controls (Hidden on Desktop) -->
+    <div id="touch-controls">
+      <div class="steer-group">
+        <button id="tc-left" class="touch-btn" type="button">◀</button>
+        <button id="tc-right" class="touch-btn" type="button">▶</button>
+      </div>
+      <button id="tc-nitro" class="touch-btn nitro" type="button"><span>🔥</span><span>NITRO</span></button>
+    </div>
+
+    <!-- Title Overlay -->
+    <div id="screen-title" class="overlay active">
+      <div class="card">
+        <h1 class="title-logo">APEX DRIFT</h1>
+        <p class="subtitle" data-i18n="tagline">10 Sun-Drenched Circuits. Chain razor-edge drifts, kiss the apex for sparks, outrun Police Interceptors, and unlock 6 custom cars.</p>
+
+        <div class="stat-grid">
+          <div class="stat-box"><div class="k" data-i18n="cash">CASH</div><div id="title-cash" class="v val-gold">$0</div></div>
+          <div class="stat-box"><div class="k" data-i18n="best">BEST SCORE</div><div id="title-best" class="v val-cyan">0</div></div>
+          <div class="stat-box"><div class="k" data-i18n="car">ACTIVE CAR</div><div id="title-car" class="v val-amber" style="font-size:14px;">GT-86</div></div>
+        </div>
+
+        <div id="biome-banner" class="biome-banner">T1 • SUNSET CANYON (TARGET 1,500)</div>
+        <div class="track-grid" id="title-tracks"></div>
+
+        <div class="btn-row">
+          <button id="btn-play" class="btn btn-primary" type="button">🏁 <span data-i18n="race">START RACE</span></button>
+          <button id="btn-garage" class="btn" type="button">🔧 <span data-i18n="garage">GARAGE</span> <span id="title-gar-badge" class="badge-count">0</span></button>
+        </div>
+        <div class="btn-row">
+          <button id="btn-daily" class="btn btn-gold" type="button" style="flex:1 1 200px;">★ <span data-i18n="daily">DAILY TIME ATTACK</span></button>
+        </div>
+
+        <p class="hint-line" id="control-hint" data-i18n="hintDesktop">A/D or Left/Right to Drift • Space/Shift for Nitro • S to Brake • P to Pause</p>
+
+        <div class="lang-bar">
+          <button class="lang-chip" data-lang="en" type="button">EN</button>
+          <button class="lang-chip" data-lang="es" type="button">ES</button>
+          <button class="lang-chip" data-lang="ru" type="button">RU</button>
+          <button class="lang-chip" data-lang="pt" type="button">PT</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Finish / Summary Overlay -->
+    <div id="screen-summary" class="overlay">
+      <div class="card">
+        <button id="btn-sum-close" class="modal-close" type="button" aria-label="Close">✕</button>
+        <h2 id="sum-title" class="title-logo" style="font-size:30px;">FINISH!</h2>
+        <p id="sum-sub" class="subtitle"></p>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="k" data-i18n="score">DRIFT SCORE</div><div id="sum-score" class="v val-gold">0</div></div>
+          <div class="stat-box"><div class="k" data-i18n="cashEarned">CASH EARNED</div><div id="sum-cash" class="v val-cyan">+$0</div></div>
+          <div class="stat-box"><div class="k" data-i18n="maxChain">MAX CHAIN</div><div id="sum-chain" class="v val-amber">×1</div></div>
+          <div class="stat-box"><div class="k" data-i18n="apexKisses">APEX KISSES</div><div id="sum-apex" class="v">0</div></div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-reward-2x" class="btn btn-gold" type="button" style="display:none;flex:1 1 100%;">🎬 <span data-i18n="doubleCash">2× CASH (WATCH AD)</span></button>
+          <button id="btn-sum-garage" class="btn btn-cyan" type="button">🔧 <span data-i18n="garage">GARAGE</span> <span id="sum-gar-badge" class="badge-count">0</span></button>
+          <button id="btn-sum-next" class="btn btn-primary" type="button">↻ <span data-i18n="raceAgain">RACE AGAIN</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Garage & Tuning Overlay -->
+    <div id="screen-garage" class="overlay">
+      <div class="card card-wide">
+        <button id="btn-gar-close" class="modal-close" type="button" aria-label="Close">✕</button>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;padding-right:40px;">
+          <h2 style="margin:0;font-size:20px;letter-spacing:0.04em;" data-i18n="garageTitle">DRIFT GARAGE & TUNING</h2>
+          <div class="hud-pill"><span style="color:var(--gold);" data-i18n="cash">CASH</span> <span id="gar-cash" class="val-gold">$0</span></div>
+        </div>
+        <div class="tab-row" id="gar-tabs">
+          <button class="tab-btn active" data-tab="cars" type="button" data-i18n="tabCars">Cars (6)</button>
+          <button class="tab-btn" data-tab="tuning" type="button" data-i18n="tabTuning">Tuning</button>
+          <button class="tab-btn" data-tab="medals" type="button" data-i18n="tabMedals">Trophies</button>
+        </div>
+        <div id="gar-grid" class="garage-grid"></div>
+        <div class="btn-row" style="margin-top:12px;">
+          <button id="btn-gar-home" class="btn" type="button">⌂ <span data-i18n="menu">MENU</span></button>
+          <button id="btn-gar-race" class="btn btn-primary" type="button">🏁 <span data-i18n="race">START RACE</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Manual Pause Overlay -->
+    <div id="screen-pause" class="overlay">
+      <div class="card" style="max-width:360px;text-align:center;">
+        <button id="btn-pause-close" class="modal-close" type="button" aria-label="Close">✕</button>
+        <h2 class="title-logo" style="font-size:28px;" data-i18n="paused">PAUSED</h2>
+        <div class="btn-row" style="flex-direction:column;">
+          <button id="btn-resume" class="btn btn-primary" type="button">▶ <span data-i18n="resume">RESUME</span></button>
+          <button id="btn-pause-restart" class="btn" type="button">↻ <span data-i18n="restart">RESTART RACE</span></button>
+          <button id="btn-pause-menu" class="btn" type="button">⌂ <span data-i18n="menu">MAIN MENU</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast"></div>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    /* ==================== 10 SUN-DRENCHED & STYLIZED TRACK BIOMES ==================== */
+    const TRACKS = [
+      { id: 1,  name: 'SUNSET CANYON',    bg: '#43211a', ground: '#5c2c20', road: '#2c2730', curb1: '#f97316', curb2: '#fff7ed', accent: '#fb923c', target: 1500, police: 0, laps: 2, seed: 11, prop: 'canyon' },
+      { id: 2,  name: 'AMALFI COAST',     bg: '#0c4a6e', ground: '#0369a1', road: '#333642', curb1: '#38bdf8', curb2: '#f8fafc', accent: '#38bdf8', target: 2600, police: 1, laps: 2, seed: 23, prop: 'coast' },
+      { id: 3,  name: 'TOKYO EXPRESS',    bg: '#130e24', ground: '#1e1638', road: '#201e2b', curb1: '#ec4899', curb2: '#22d3ee', accent: '#f472b6', target: 3800, police: 1, laps: 2, seed: 37, prop: 'neon' },
+      { id: 4,  name: 'TUSCANY CYPRESS',  bg: '#3f4f22', ground: '#556b2f', road: '#3a3532', curb1: '#eab308', curb2: '#fef9c3', accent: '#facc15', target: 5200, police: 1, laps: 2, seed: 49, prop: 'cypress' },
+      { id: 5,  name: 'ALPINE HAIRPINS',  bg: '#cbd5e1', ground: '#94a3b8', road: '#334155', curb1: '#ef4444', curb2: '#ffffff', accent: '#60a5fa', target: 6800, police: 2, laps: 2, seed: 61, prop: 'pine' },
+      { id: 6,  name: 'SAHARA DUNES',     bg: '#92400e', ground: '#b45309', road: '#2e2624', curb1: '#fbbf24', curb2: '#451a03', accent: '#fbbf24', target: 8500, police: 2, laps: 3, seed: 73, prop: 'dune' },
+      { id: 7,  name: 'EMERALD JUNGLE',   bg: '#064e3b', ground: '#065f46', road: '#262d2b', curb1: '#34d399', curb2: '#ecfdf5', accent: '#34d399', target: 10500, police: 2, laps: 3, seed: 89, prop: 'jungle' },
+      { id: 8,  name: 'MIAMI CAUSEWAY',   bg: '#0f766e', ground: '#115e59', road: '#272936', curb1: '#f43f5e', curb2: '#2dd4bf', accent: '#2dd4bf', target: 13000, police: 3, laps: 3, seed: 101, prop: 'palm' },
+      { id: 9,  name: 'VOLCANO CALDERA',  bg: '#2b0d0d', ground: '#451212', road: '#211c1f', curb1: '#f97316', curb2: '#fde047', accent: '#ef4444', target: 16000, police: 3, laps: 3, seed: 117, prop: 'lava' },
+      { id: 10, name: 'SAKURA TOUGE',     bg: '#2e1026', ground: '#4a193d', road: '#241f2c', curb1: '#f472b6', curb2: '#fdf2f8', accent: '#f9a8d4', target: 20000, police: 3, laps: 3, seed: 139, prop: 'sakura' }
+    ];
+
+    /* ==================== 6 UNLOCKABLE CARS ==================== */
+    const CARS = [
+      { id: 'gt86',     name: 'APEX GT-86',     col: '#f97316', stripe: '#fff7ed', spd: 1.00, drift: 1.00, nitro: 1.00, cost: 0 },
+      { id: 'muscle',   name: 'CANYON V8',      col: '#ef4444', stripe: '#fef08a', spd: 1.08, drift: 1.06, nitro: 1.05, cost: 650 },
+      { id: 'rx7',      name: 'SAKURA RX-7',    col: '#ec4899', stripe: '#fdf2f8', spd: 1.13, drift: 1.16, nitro: 1.10, cost: 1600 },
+      { id: 'spyder',   name: 'AMALFI SPYDER',  col: '#38bdf8', stripe: '#ffffff', spd: 1.20, drift: 1.18, nitro: 1.18, cost: 3400 },
+      { id: 'stratos',  name: 'RALLY STRATOS',  col: '#34d399', stripe: '#fde047', spd: 1.26, drift: 1.28, nitro: 1.24, cost: 6500 },
+      { id: 'hyperion', name: 'HYPERION F1-X',  col: '#fbbf24', stripe: '#0f172a', spd: 1.36, drift: 1.35, nitro: 1.35, cost: 12000 }
+    ];
+
+    const TUNING = [
+      { id: 'eng',   name: { en: 'Twin-Turbo Engine', es: 'Motor Twin-Turbo', ru: 'Твин-турбо', pt: 'Motor Twin-Turbo' }, desc: { en: '+7% top speed & acceleration', es: '+7% velocidad máxima y aceleración', ru: '+7% макс. скорость и разгон', pt: '+7% velocidade e aceleração' }, max: 10, base: 180, mult: 1.55 },
+      { id: 'tires', name: { en: 'Slick Drift Tires', es: 'Neumáticos Drift', ru: 'Дрифт-шины', pt: 'Pneus de Drift' }, desc: { en: '+15% drift score multiplier & grip', es: '+15% multiplicador de drift y control', ru: '+15% очки дрифта и контроль', pt: '+15% pontos de drift e controle' }, max: 10, base: 160, mult: 1.52 },
+      { id: 'nitro', name: { en: 'Nitrous Oxide Tank', es: 'Tanque de Nitro', ru: 'Баллон Нитро', pt: 'Tanque de Nitro' }, desc: { en: '+20% Nitro charge speed & boost', es: '+20% recarga y potencia de Nitro', ru: '+20% заряд и мощь Нитро', pt: '+20% recarga e força do Nitro' }, max: 10, base: 200, mult: 1.55 },
+      { id: 'armor', name: { en: 'Carbon Roll-Cage', es: 'Jaula de Carbono', ru: 'Каркас брони', pt: 'Gaiola de Carbono' }, desc: { en: '+25% chassis durability vs barriers & police', es: '+25% resistencia contra muros y policía', ru: '+25% прочность против стен и полиции', pt: '+25% resistência contra muros e polícia' }, max: 8, base: 150, mult: 1.5 }
+    ];
+
+    const TROPHIES = [
+      { id: 'tr_first',   reward: 250,  name: { en: 'First Checkered Flag', es: 'Primera Bandera', ru: 'Первый финиш', pt: 'Primeira Bandeirada' }, desc: { en: 'Complete your first race', es: 'Completa tu primera carrera', ru: 'Завершите первую гонку', pt: 'Complete sua primeira corrida' } },
+      { id: 'tr_apex5',   reward: 350,  name: { en: 'Apex Surgeon', es: 'Cirujano del Ápice', ru: 'Мастер апекса', pt: 'Cirurgião do Ápice' }, desc: { en: 'Land 5 Apex Kisses in one race', es: 'Logra 5 Apex Kiss en una carrera', ru: '5 касаний апекса за гонку', pt: 'Faça 5 Apex Kiss em uma corrida' } },
+      { id: 'tr_chain5',  reward: 450,  name: { en: 'Drift King', es: 'Rey del Drift', ru: 'Король дрифта', pt: 'Rei do Drift' }, desc: { en: 'Reach ×5 Drift Chain', es: 'Alcanza cadena de drift ×5', ru: 'Достигните комбо дрифта ×5', pt: 'Alcance combo de drift ×5' } },
+      { id: 'tr_track5',  reward: 900,  name: { en: 'World Tour', es: 'Gira Mundial', ru: 'Мировой тур', pt: 'Turnê Mundial' }, desc: { en: 'Unlock Track 5 (Alpine Hairpins)', es: 'Desbloquea la Pista 5', ru: 'Откройте 5-ю трассу', pt: 'Desbloqueie a Pista 5' } },
+      { id: 'tr_track10', reward: 2500, name: { en: 'Touge Legend', es: 'Leyenda del Touge', ru: 'Легенда Тогэ', pt: 'Lenda do Touge' }, desc: { en: 'Unlock Track 10 (Sakura Touge)', es: 'Desbloquea la Pista 10', ru: 'Откройте 10-ю трассу', pt: 'Desbloqueie a Pista 10' } }
+    ];
+
+    /* ==================== I18N (EN / ES / RU / PT) ==================== */
+    const I18N = {
+      en: {
+        nitro: 'NITRO', armor: 'CHASSIS', cash: 'CASH', best: 'BEST SCORE', car: 'ACTIVE CAR',
+        race: 'START RACE', garage: 'GARAGE', daily: 'DAILY TIME ATTACK',
+        tagline: '10 Sun-Drenched Circuits. Chain razor-edge drifts, kiss the apex for sparks, outrun Police Interceptors, and unlock 6 custom cars.',
+        hintDesktop: 'A/D or Left/Right to Drift • Space/Shift for Nitro • S to Brake • P to Pause',
+        hintMobile: 'Tap Left/Right to Drift • Hold NITRO to Boost',
+        score: 'DRIFT SCORE', cashEarned: 'CASH EARNED', maxChain: 'MAX CHAIN', apexKisses: 'APEX KISSES',
+        doubleCash: '2× CASH (WATCH AD)', raceAgain: 'RACE AGAIN', garageTitle: 'DRIFT GARAGE & TUNING',
+        tabCars: 'Cars (6)', tabTuning: 'Tuning', tabMedals: 'Trophies',
+        menu: 'MENU', paused: 'PAUSED', resume: 'RESUME', restart: 'RESTART RACE',
+        finish: 'CHECKERED FLAG!', wrecked: 'CHASSIS WRECKED!', targetBeat: 'TARGET BEATEN! NEXT TRACK UNLOCKED',
+        tougeCleared: 'SAKURA TOUGE CONQUERED! +$1,500 BONUS',
+        apexKiss: 'APEX KISS +250!', policeAlert: 'POLICE INTERCEPTOR! USE NITRO!',
+        owned: 'SELECT', active: 'EQUIPPED', maxed: 'MAXED', doubled: 'Cash Doubled!',
+        adUnavailable: 'Ad unavailable right now', dailyBonus: 'Daily Challenge Bonus +$600!',
+        lapWord: 'LAP', targetWord: 'TARGET', targetCleared: '★ TARGET CLEARED',
+        steerWord: 'STEER', takedownTxt: 'TAKEDOWN +400!', wrongWay: 'WRONG WAY! ↺',
+        spdWord: 'KM/H', driftWord: 'APEX DRIFT'
+      },
+      es: {
+        nitro: 'NITRO', armor: 'CHASIS', cash: 'DINERO', best: 'RÉCORD', car: 'AUTO ACTIVO',
+        race: 'CORRER', garage: 'GARAJE', daily: 'CONTRARRELOJ DIARIO',
+        tagline: '10 Circuitos de Atardecer. Encadena derrapes al límite, roza el ápice para chispas, escapa de la Policía y desbloquea 6 autos.',
+        hintDesktop: 'A/D o Flechas para Derrapar • Espacio/Shift Nitro • S Freno • P Pausa',
+        hintMobile: 'Toca Izq/Der para Derrapar • Mantén NITRO para Turbo',
+        score: 'PUNTOS DRIFT', cashEarned: 'DINERO', maxChain: 'CADENA MÁX', apexKisses: 'APEX KISS',
+        doubleCash: '2× DINERO (ANUNCIO)', raceAgain: 'CORRER OTRA VEZ', garageTitle: 'GARAJE Y TUNING',
+        tabCars: 'Autos (6)', tabTuning: 'Tuning', tabMedals: 'Trofeos',
+        menu: 'MENÚ', paused: 'PAUSA', resume: 'CONTINUAR', restart: 'REINICIAR',
+        finish: '¡BANDERA A CUADROS!', wrecked: '¡CHASIS DESTROZADO!', targetBeat: '¡META SUPERADA! NUEVA PISTA',
+        tougeCleared: '¡SAKURA TOUGE DOMINADO! +$1,500 BONO',
+        apexKiss: '¡APEX KISS +250!', policeAlert: '¡PATRULLA EN PERSECUCIÓN! ¡USA NITRO!',
+        owned: 'ELEGIR', active: 'EQUIPADO', maxed: 'MÁXIMO', doubled: '¡Dinero duplicado!',
+        adUnavailable: 'Anuncio no disponible ahora', dailyBonus: '¡Bono Diario +$600!',
+        lapWord: 'VUELTA', targetWord: 'META', targetCleared: '★ META SUPERADA',
+        steerWord: 'GIRO', takedownTxt: '¡DERRIBO +400!', wrongWay: '¡SENTIDO CONTRARIO! ↺',
+        spdWord: 'KM/H', driftWord: 'APEX DRIFT'
+      },
+      ru: {
+        nitro: 'НИТРО', armor: 'КУЗОВ', cash: 'КЭШ', best: 'РЕКОРД', car: 'АВТО',
+        race: 'ГОНКА', garage: 'ГАРАЖ', daily: 'ДНЕВНОЙ ЗАЕЗД',
+        tagline: '10 солнечных трасс. Делай заносы, цепляй апекс искрами, уходи от полиции и открой 6 спорткаров.',
+        hintDesktop: 'A/D или Стрелки — Дрифт • Пробел — Нитро • S — Тормоз • P — Пауза',
+        hintMobile: 'Жми Лево/Право для дрифта • НИТРО для ускорения',
+        score: 'ОЧКИ ДРИФТА', cashEarned: 'ЗАРАБОТАНО', maxChain: 'МАКС КОМБО', apexKisses: 'АПЕКСЫ',
+        doubleCash: '2× КЭШ (РЕКЛАМА)', raceAgain: 'ЕЩЁ РАЗ', garageTitle: 'ГАРАЖ И ТЮНИНГ',
+        tabCars: 'Авто (6)', tabTuning: 'Тюнинг', tabMedals: 'Трофеи',
+        menu: 'МЕНЮ', paused: 'ПАУЗА', resume: 'ПРОДОЛЖИТЬ', restart: 'ЗАНОВО',
+        finish: 'ФИНИШ!', wrecked: 'МАШИНА РАЗБИТА!', targetBeat: 'ЦЕЛЬ ПОБИТА! НОВАЯ ТРАССА',
+        tougeCleared: 'САКУРА ТОГЭ ПОКОРЕНА! +$1,500',
+        apexKiss: 'АПЕКС +250!', policeAlert: 'ПОЛИЦИЯ! ЖМИ НИТРО!',
+        owned: 'ВЫБРАТЬ', active: 'ВЫБРАНО', maxed: 'МАКС', doubled: 'Кэш удвоен!',
+        adUnavailable: 'Реклама сейчас недоступна', dailyBonus: 'Дневной бонус +$600!',
+        lapWord: 'КРУГ', targetWord: 'ЦЕЛЬ', targetCleared: '★ ЦЕЛЬ ПОБИТА',
+        steerWord: 'РУЛЬ', takedownTxt: 'ТАРАН +400!', wrongWay: 'НЕ В ТУ СТОРОНУ! ↺',
+        spdWord: 'КМ/Ч', driftWord: 'АПЕКС ДРИФТ'
+      },
+      pt: {
+        nitro: 'NITRO', armor: 'CHASSI', cash: 'DINHEIRO', best: 'RECORDE', car: 'CARRO ATIVO',
+        race: 'CORRER', garage: 'GARAGEM', daily: 'DESAFIO DIÁRIO',
+        tagline: '10 Circuitos de Pôr do Sol. Encadeie drifts no limite, raspe o ápice com faíscas, fuja da Polícia e libere 6 carros.',
+        hintDesktop: 'A/D ou Setas para Drift • Espaço/Shift Nitro • S Freio • P Pausar',
+        hintMobile: 'Toque Esq/Dir para Drift • Segure NITRO para Turbo',
+        score: 'PONTOS DRIFT', cashEarned: 'DINHEIRO', maxChain: 'COMBO MÁX', apexKisses: 'APEX KISS',
+        doubleCash: '2× DINHEIRO (ANÚNCIO)', raceAgain: 'CORRER DE NOVO', garageTitle: 'GARAGEM E TUNING',
+        tabCars: 'Carros (6)', tabTuning: 'Tuning', tabMedals: 'Troféus',
+        menu: 'MENU', paused: 'PAUSADO', resume: 'CONTINUAR', restart: 'REINICIAR',
+        finish: 'BANDEIRADA!', wrecked: 'CHASSI DESTRUÍDO!', targetBeat: 'META BATIDA! NOVA PISTA',
+        tougeCleared: 'SAKURA TOUGE DOMINADA! +$1,500',
+        apexKiss: 'APEX KISS +250!', policeAlert: 'POLÍCIA NA COLA! USE NITRO!',
+        owned: 'ESCOLHER', active: 'EQUIPADO', maxed: 'MÁXIMO', doubled: 'Dinheiro dobrado!',
+        adUnavailable: 'Anúncio indisponível agora', dailyBonus: 'Bônus Diário +$600!',
+        lapWord: 'VOLTA', targetWord: 'META', targetCleared: '★ META BATIDA',
+        steerWord: 'VOLANTE', takedownTxt: 'NOCAUTE +400!', wrongWay: 'CONTRAMÃO! ↺',
+        spdWord: 'KM/H', driftWord: 'APEX DRIFT'
+      }
+    };
+
+    let lang = 'en';
+    const t = (k) => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
+
+    /* ==================== UNIFIED PORTAL ADAPTER ==================== */
+    const Platform = {
+      mode: 'poki',
+      audioEnabled: true,
+      adActive: false,
+      gameplayActive: false,
+      readySent: false,
+      isMobile: false,
+      rewardedSupported: false,
+      memStore: null,
+
+      async init() {
+        const navLang = (navigator.language || 'en').slice(0, 2).toLowerCase();
+        if (!Profile.langChosen && I18N[navLang]) lang = navLang;
+        this.isMobile = (navigator.maxTouchPoints > 0 && window.innerWidth <= 920);
+        const sdk = window.PokiSDK;
+        this.rewardedSupported = !!(sdk && typeof sdk.rewardedBreak === 'function');
+        if (sdk && typeof sdk.init === 'function') {
+          try { await sdk.init(); } catch (_) {}
+        }
+      },
+      isFrozen() { return this.adActive; },
+      setLoading() {},
+      gameReady() {
+        if (this.readySent) return;
+        this.readySent = true;
+        try {
+          if (window.PokiSDK && typeof window.PokiSDK.gameLoadingFinished === 'function') {
+            window.PokiSDK.gameLoadingFinished();
+          }
+        } catch (_) {}
+      },
+      gameplayStart() {
+        if (this.gameplayActive || this.adActive) return;
+        this.gameplayActive = true;
+        try {
+          if (window.PokiSDK && typeof window.PokiSDK.gameplayStart === 'function') {
+            window.PokiSDK.gameplayStart();
+          }
+        } catch (_) {}
+      },
+      gameplayStop() {
+        if (!this.gameplayActive) return;
+        this.gameplayActive = false;
+        try {
+          if (window.PokiSDK && typeof window.PokiSDK.gameplayStop === 'function') {
+            window.PokiSDK.gameplayStop();
+          }
+        } catch (_) {}
+      },
+      happytime() {},
+      achievementUnlocked() {},
+      async loadSave() {
+        const key = 'apex_drift_v1_save';
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw) return JSON.parse(raw);
+        } catch (_) {}
+        try { return this.memStore ? JSON.parse(this.memStore) : null; } catch (_) { return null; }
+      },
+      saveData(obj) {
+        const key = 'apex_drift_v1_save';
+        const payload = JSON.stringify(obj);
+        this.memStore = payload;
+        try { localStorage.setItem(key, payload); } catch (_) {}
+      },
+      showInterstitial(afterCb) {
+        const sdk = window.PokiSDK;
+        if (this.adActive || !sdk || typeof sdk.commercialBreak !== 'function') {
+          if (afterCb) afterCb();
+          return;
+        }
+        this.gameplayStop();
+        this.adActive = true;
+        clearInputs();
+        AudioSys.syncMute();
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(tmr);
+          this.adActive = false;
+          clearInputs();
+          AudioSys.syncMute();
+          if (afterCb) afterCb();
+        };
+        const tmr = setTimeout(done, 6000);
+        try {
+          Promise.resolve(sdk.commercialBreak(() => {
+            this.adActive = true;
+            clearInputs();
+            AudioSys.syncMute();
+          })).then(done).catch(done);
+        } catch (_) { done(); }
+      },
+      showRewarded(cb) {
+        const sdk = window.PokiSDK;
+        if (this.adActive || !sdk || typeof sdk.rewardedBreak !== 'function') {
+          showToast(t('adUnavailable'));
+          cb(false);
+          return;
+        }
+        this.gameplayStop();
+        this.adActive = true;
+        clearInputs();
+        AudioSys.syncMute();
+        let settled = false;
+        const done = (ok) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(tmr);
+          this.adActive = false;
+          clearInputs();
+          AudioSys.syncMute();
+          if (!ok) showToast(t('adUnavailable'));
+          cb(!!ok);
+        };
+        const tmr = setTimeout(() => done(false), 8000);
+        try {
+          Promise.resolve(sdk.rewardedBreak(() => {
+            this.adActive = true;
+            clearInputs();
+            AudioSys.syncMute();
+          })).then((ok) => done(!!ok)).catch(() => done(false));
+        } catch (_) { done(false); }
+      }
+    };
+
+    /* ==================== PROCEDURAL ENGINE + TIRE SCREECH + OUTRUN SYNTH AUDIO ==================== */
+    const AudioSys = {
+      ctx: null, userMuted: false, bgmEnabled: true, masterGain: null, bgmGain: null,
+      engOsc: null, engGain: null, screechGain: null, bgmTimer: null, step: 0,
+      bassSeq: [65.41, 65.41, 73.42, 82.41, 87.31, 82.41, 73.42, 65.41],
+      chords: [130.81, 146.83, 164.81, 196.00, 174.61, 164.81, 146.83, 130.81],
+
+      unlock() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          this.ctx = new AC();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.connect(this.ctx.destination);
+          this.bgmGain = this.ctx.createGain();
+          this.bgmGain.connect(this.masterGain);
+
+          // Continuous RPM Engine Synth
+          this.engOsc = this.ctx.createOscillator();
+          this.engOsc.type = 'sawtooth';
+          const filt = this.ctx.createBiquadFilter();
+          filt.type = 'lowpass'; filt.frequency.value = 340;
+          this.engGain = this.ctx.createGain();
+          this.engGain.gain.value = 0;
+          this.engOsc.connect(filt); filt.connect(this.engGain); this.engGain.connect(this.masterGain);
+          this.engOsc.start();
+
+          // Procedural Tire Screech Noise Loop
+          const bufLen = this.ctx.sampleRate;
+          const noiseBuf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+          const chData = noiseBuf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) chData[i] = Math.random() * 2 - 1;
+          const noiseSrc = this.ctx.createBufferSource();
+          noiseSrc.buffer = noiseBuf; noiseSrc.loop = true;
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = 'bandpass'; bp.frequency.value = 1350; bp.Q.value = 3.2;
+          this.screechGain = this.ctx.createGain();
+          this.screechGain.gain.value = 0;
+          noiseSrc.connect(bp); bp.connect(this.screechGain); this.screechGain.connect(this.masterGain);
+          noiseSrc.start();
+
+          this.syncMute();
+          this.startBgm();
+        }
+        if (this.ctx && this.ctx.state === 'suspended' && this.isAudible()) this.ctx.resume().catch(() => {});
+      },
+
+      isAudible() { return !this.userMuted && Platform.audioEnabled && !Platform.isFrozen() && !document.hidden; },
+
+      syncMute() {
+        const audible = this.isAudible();
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(audible ? 0.30 : 0, this.ctx.currentTime, 0.02);
+          this.bgmGain.gain.setTargetAtTime(this.bgmEnabled ? 0.34 : 0, this.ctx.currentTime, 0.03);
+          if (!audible && this.engGain) this.engGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+          if (!audible && this.screechGain) this.screechGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+          if (audible && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        }
+        const m = document.getElementById('btn-mute');
+        if (m) { m.textContent = this.userMuted ? '🔇' : '🔊'; m.classList.toggle('off', this.userMuted); }
+        const b = document.getElementById('btn-bgm');
+        if (b) b.classList.toggle('off', !this.bgmEnabled);
+      },
+
+      updateEngine(speedRatio, isDrifting, isNitro, slipAmt = 0) {
+        if (!this.ctx || !this.engOsc || !this.engGain) return;
+        if (!this.isAudible() || Game.state !== 'PLAYING') {
+          this.engGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+          if (this.screechGain) this.screechGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+          return;
+        }
+        const freq = 58 + speedRatio * 108 + (isDrifting ? 22 : 0) + (isNitro ? 44 : 0);
+        this.engOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.04);
+        this.engGain.gain.setTargetAtTime(0.08 + speedRatio * 0.06, this.ctx.currentTime, 0.04);
+        if (this.screechGain) {
+          const scVol = isDrifting ? Math.min(0.055, Math.abs(slipAmt) * 0.06) : 0;
+          this.screechGain.gain.setTargetAtTime(scVol, this.ctx.currentTime, 0.05);
+        }
+      },
+
+      startBgm() {
+        if (this.bgmTimer) clearInterval(this.bgmTimer);
+        this.bgmTimer = setInterval(() => {
+          if (!this.ctx || !this.isAudible() || !this.bgmEnabled || Game.state !== 'PLAYING') return;
+          const now = this.ctx.currentTime;
+          const idx = this.step++ % this.chords.length;
+
+          // Pulsing Outrun Sawtooth Bass
+          const bOsc = this.ctx.createOscillator(), bFilt = this.ctx.createBiquadFilter(), bGain = this.ctx.createGain();
+          bOsc.type = 'sawtooth'; bOsc.frequency.setValueAtTime(this.bassSeq[idx], now);
+          bFilt.type = 'lowpass'; bFilt.frequency.setValueAtTime(420, now);
+          bGain.gain.setValueAtTime(0.001, now); bGain.gain.linearRampToValueAtTime(0.11, now + 0.015); bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+          bOsc.connect(bFilt); bFilt.connect(bGain); bGain.connect(this.bgmGain);
+          bOsc.start(now); bOsc.stop(now + 0.23);
+
+          // Arp Lead
+          const f = this.chords[idx];
+          const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+          osc.type = 'triangle'; osc.frequency.setValueAtTime(f * 2, now);
+          g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.075, now + 0.02); g.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+          osc.connect(g); g.connect(this.bgmGain);
+          osc.start(now); osc.stop(now + 0.23);
+        }, 235);
+      },
+
+      toggleMute() { this.userMuted = !this.userMuted; Profile.userMuted = this.userMuted; Platform.saveData(Profile); this.unlock(); this.syncMute(); },
+      toggleBgm() { this.bgmEnabled = !this.bgmEnabled; Profile.bgmEnabled = this.bgmEnabled; Platform.saveData(Profile); this.unlock(); this.syncMute(); },
+
+      tone(freq, dur, type = 'sine', vol = 0.16, slide = null) {
+        if (!this.ctx || !this.isAudible()) return;
+        const now = this.ctx.currentTime;
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = type; o.frequency.setValueAtTime(freq, now);
+        if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, slide), now + dur);
+        g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(vol, now + 0.01); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        o.connect(g); g.connect(this.masterGain); o.start(now); o.stop(now + dur + 0.02);
+      },
+      click() { this.tone(520, 0.045, 'triangle', 0.06, 680); },
+      bank() { this.tone(660, 0.09, 'triangle', 0.12, 990); },
+      takedown() { this.tone(160, 0.18, 'sawtooth', 0.18, 520); this.tone(640, 0.15, 'triangle', 0.14, 960); },
+      apex() { this.tone(587, 0.12, 'triangle', 0.18, 880); setTimeout(() => this.tone(880, 0.16, 'sine', 0.16, 1174), 55); },
+      nitro() { this.tone(180, 0.26, 'sawtooth', 0.16, 520); },
+      bump() { this.tone(120, 0.18, 'square', 0.20, 48); },
+      lap() { this.tone(523, 0.14, 'triangle', 0.18, 659); setTimeout(() => this.tone(784, 0.22, 'sine', 0.18, 1046), 90); },
+      buy() { this.tone(440, 0.1, 'triangle', 0.16, 660); setTimeout(() => this.tone(660, 0.14, 'sine', 0.16, 880), 60); }
+    };
+
+    document.addEventListener('visibilitychange', () => { if (document.hidden) clearInputs(); AudioSys.syncMute(); });
+
+    /* ==================== PROFILE & STATS ==================== */
+    const defaultProfile = () => ({
+      cash: 0, bestScore: 0, unlockedTrack: 1, selectedTrack: 1,
+      activeCar: 'gt86', ownedCars: ['gt86'], tuning: {}, trophies: {},
+      dailyDate: '', userMuted: false, bgmEnabled: true, lang: '', langChosen: false
+    });
+
+    let Profile = defaultProfile();
+    const getTune = (id) => (Profile.tuning && Profile.tuning[id]) || 0;
+    const getTuneCost = (u) => Math.floor(u.base * Math.pow(u.mult, getTune(u.id)));
+    const getCar = () => CARS.find(c => c.id === Profile.activeCar) || CARS[0];
+
+    function countAffordableGarage() {
+      let c = 0;
+      for (const car of CARS) {
+        if (!Profile.ownedCars.includes(car.id) && Profile.cash >= car.cost) c++;
+      }
+      for (const u of TUNING) {
+        if (getTune(u.id) < u.max && Profile.cash >= getTuneCost(u)) c++;
+      }
+      return c;
+    }
+
+    function unlockTrophy(id) {
+      if (Profile.trophies[id]) return;
+      const tr = TROPHIES.find(x => x.id === id);
+      if (!tr) return;
+      Profile.trophies[id] = true;
+      Profile.cash += tr.reward;
+      Platform.saveData(Profile);
+      Platform.achievementUnlocked();
+      showToast(`🏆 ${tr.name[lang] || tr.name.en} (+$${tr.reward})`);
+      AudioSys.buy();
+    }
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let x = Math.imul(a ^ (a >>> 15), 1 | a);
+        x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+        return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function getTodayUTC() {
+      const d = new Date();
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    }
+
+    /* ==================== CLOSED-LOOP SPLINE CIRCUIT & BIOME PROPS GENERATOR ==================== */
+    function generateCircuit(seed) {
+      const rng = mulberry32(seed * 7919 + 13);
+      const numCtrl = 14;
+      const rx = 1280, ry = 920;
+      const ctrl = [];
+      for (let i = 0; i < numCtrl; i++) {
+        const a = (i / numCtrl) * Math.PI * 2;
+        const radVar = 0.68 + rng() * 0.52;
+        ctrl.push({ x: Math.cos(a) * rx * radVar, y: Math.sin(a) * ry * radVar });
+      }
+      const pts = [];
+      const steps = 16;
+      for (let i = 0; i < numCtrl; i++) {
+        const p0 = ctrl[(i - 1 + numCtrl) % numCtrl];
+        const p1 = ctrl[i];
+        const p2 = ctrl[(i + 1) % numCtrl];
+        const p3 = ctrl[(i + 2) % numCtrl];
+        for (let s = 0; s < steps; s++) {
+          const u = s / steps, u2 = u * u, u3 = u2 * u;
+          const x = 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * u + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * u2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * u3);
+          const y = 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * u + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * u2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * u3);
+          pts.push({ x, y });
+        }
+      }
+      const apexes = [];
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        if (pts[i].x < minX) minX = pts[i].x; if (pts[i].x > maxX) maxX = pts[i].x;
+        if (pts[i].y < minY) minY = pts[i].y; if (pts[i].y > maxY) maxY = pts[i].y;
+        const prev = pts[(i - 1 + pts.length) % pts.length];
+        const next = pts[(i + 1) % pts.length];
+        pts[i].ang = Math.atan2(next.y - prev.y, next.x - prev.x);
+        const pPrev = pts[(i - 4 + pts.length) % pts.length];
+        const pNext = pts[(i + 4) % pts.length];
+        let da = Math.atan2(pNext.y - pts[i].y, pNext.x - pts[i].x) - Math.atan2(pts[i].y - pPrev.y, pts[i].x - pPrev.x);
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        if (i % 14 === 7 && Math.abs(da) > 0.32) {
+          const side = da > 0 ? 1 : -1;
+          const nx = -Math.sin(pts[i].ang) * side, ny = Math.cos(pts[i].ang) * side;
+          apexes.push({ x: pts[i].x + nx * 102, y: pts[i].y + ny * 102, cd: 0 });
+        }
+      }
+
+      const roadHalf = 118;
+      const safeDistSq = (roadHalf + 62) * (roadHalf + 62);
+      const props = [];
+      for (let k = 0; k < 220 && props.length < 65; k++) {
+        const px = (minX - 420) + rng() * (maxX - minX + 840);
+        const py = (minY - 420) + rng() * (maxY - minY + 840);
+        let clear = true;
+        for (let i = 0; i < pts.length; i += 2) {
+          const dx = pts[i].x - px, dy = pts[i].y - py;
+          if (dx * dx + dy * dy < safeDistSq) { clear = false; break; }
+        }
+        if (clear) {
+          props.push({ x: px, y: py, s: 18 + rng() * 24, r: rng() * Math.PI * 2, v: Math.floor(rng() * 3) });
+        }
+      }
+
+      return { pts, roadHalf, apexes, props, bounds: { minX, maxX, minY, maxY } };
+    }
+
+    /* ==================== INPUTS ==================== */
+    const keys = {};
+    const touch = { left: false, right: false, nitro: false };
+    const touchPointers = { left: new Set(), right: new Set(), nitro: new Set() };
+    function clearInputs() {
+      for (const k in keys) keys[k] = false;
+      touch.left = false; touch.right = false; touch.nitro = false;
+      for (const k of ['left', 'right', 'nitro']) touchPointers[k].clear();
+      document.querySelectorAll('.touch-btn.pressed').forEach(el => el.classList.remove('pressed'));
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+      if (Platform.isFrozen()) return;
+      if (e.code === 'KeyP') {
+        if (Game.state === 'PLAYING') Game.setUserPaused(true);
+        else if (Game.state === 'PAUSED') Game.setUserPaused(false);
+        return;
+      }
+      keys[e.code] = true;
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+    window.addEventListener('blur', clearInputs);
+
+    /* ==================== MAIN RACING ENGINE ==================== */
+    const canvas = document.getElementById('track');
+    const ctx = canvas.getContext('2d');
+    let W = 800, H = 600, DPR = 1;
+
+    function resize() {
+      const r = canvas.parentElement.getBoundingClientRect();
+      W = Math.max(320, r.width || 800);
+      H = Math.max(320, r.height || 600);
+      DPR = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.floor(W * DPR);
+      canvas.height = Math.floor(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+
+    const Game = {
+      state: 'TITLE',
+      isDaily: false,
+      trackObj: TRACKS[0],
+      circuit: generateCircuit(11),
+      car: { x: 0, y: 0, vx: 0, vy: 0, ang: 0, speed: 0, driftAng: 0, hp: 100, maxHp: 100, nitro: 50, invuln: 0, wpIdx: 0 },
+      cam: { x: 0, y: 0, zoom: 0.92 },
+      lap: 1, maxLaps: 2, progressIdx: 0, wrongWayTimer: 0,
+      score: 0, bankScore: 0, chain: 1, chainTimer: 0, maxChain: 1, apexCount: 0,
+      skids: [], smoke: [], sparks: [], floats: [], police: [],
+      shake: 0, elapsed: 0, summaryDoubled: false, lastCashEarned: 0, activeGarTab: 'cars',
+
+      setupCarOnStart() {
+        const p0 = this.circuit.pts[0];
+        const carCfg = getCar();
+        const maxHp = Math.round(100 * (1 + 0.25 * getTune('armor')));
+        this.car = {
+          x: p0.x, y: p0.y, vx: Math.cos(p0.ang) * 180, vy: Math.sin(p0.ang) * 180,
+          ang: p0.ang, speed: 180, driftAng: 0, hp: maxHp, maxHp, nitro: 60, invuln: 0.8, wpIdx: 0,
+          col: carCfg.col, stripe: carCfg.stripe
+        };
+        this.cam = { x: p0.x, y: p0.y, zoom: 0.9 };
+      },
+
+      initDemo() {
+        this.trackObj = TRACKS[Math.max(0, (Profile.selectedTrack || 1) - 1)] || TRACKS[0];
+        this.circuit = generateCircuit(this.trackObj.seed);
+        this.skids = []; this.smoke = []; this.sparks = []; this.floats = []; this.police = [];
+        this.wrongWayTimer = 0;
+        this.setupCarOnStart();
+      },
+
+      startRace(isDaily = false) {
+        AudioSys.unlock();
+        this.isDaily = isDaily;
+        let tId = Math.min(Profile.selectedTrack || 1, Profile.unlockedTrack);
+        if (isDaily) {
+          const ds = getTodayUTC();
+          let h = 2166136261;
+          for (let i = 0; i < ds.length; i++) h = Math.imul(h ^ ds.charCodeAt(i), 16777619);
+          tId = (Math.abs(h) % TRACKS.length) + 1;
+        }
+        this.trackObj = TRACKS[tId - 1] || TRACKS[0];
+        this.circuit = generateCircuit(isDaily ? (this.trackObj.seed + new Date().getUTCDate()) : this.trackObj.seed);
+        this.skids = []; this.smoke = []; this.sparks = []; this.floats = []; this.police = [];
+        this.lap = 1; this.maxLaps = this.trackObj.laps; this.progressIdx = 0; this.wrongWayTimer = 0;
+        this.score = 0; this.bankScore = 0; this.chain = 1; this.chainTimer = 0; this.maxChain = 1; this.apexCount = 0;
+        this.shake = 0; this.elapsed = 0; this.summaryDoubled = false; this.lastCashEarned = 0;
+        this.setupCarOnStart();
+
+        for (let i = 0; i < this.trackObj.police; i++) {
+          const idx = Math.floor((i + 1) * (this.circuit.pts.length / (this.trackObj.police + 1)));
+          const pt = this.circuit.pts[idx];
+          this.police.push({ x: pt.x, y: pt.y, ang: pt.ang, wp: idx, cd: 0 });
+        }
+
+        this.state = 'PLAYING';
+        showOverlay(null);
+        document.getElementById('hud').style.display = 'flex';
+        document.getElementById('touch-controls').classList.toggle('visible', Platform.isMobile);
+        document.getElementById('desktop-keys').classList.toggle('visible', !Platform.isMobile);
+        document.getElementById('wrong-way').classList.remove('visible');
+        Platform.gameplayStart();
+        if (this.police.length > 0) showToast(t('policeAlert'));
+        this.updateHUD();
+      },
+
+      setUserPaused(p) {
+        if (p && this.state === 'PLAYING') {
+          this.state = 'PAUSED';
+          clearInputs();
+          AudioSys.updateEngine(0, false, false);
+          Platform.gameplayStop();
+          showOverlay('screen-pause');
+        } else if (!p && this.state === 'PAUSED') {
+          this.state = 'PLAYING';
+          showOverlay(null);
+          Platform.gameplayStart();
+        }
+      },
+
+      endRace(reason) {
+        if (this.state === 'SUMMARY') return;
+        this.state = 'SUMMARY';
+        clearInputs();
+        Platform.gameplayStop();
+        AudioSys.updateEngine(0, false, false);
+        document.getElementById('hud').style.display = 'none';
+        document.getElementById('touch-controls').classList.remove('visible');
+        document.getElementById('desktop-keys').classList.remove('visible');
+        document.getElementById('drift-hud').classList.remove('visible');
+        document.getElementById('wrong-way').classList.remove('visible');
+
+        this.score += Math.floor(this.bankScore * this.chain);
+        this.bankScore = 0;
+
+        let cashEarned = Math.max(40, Math.round(this.score * 0.14) + (reason === 'finish' ? 180 * this.trackObj.id : 0));
+        if (reason === 'finish') {
+          unlockTrophy('tr_first');
+          if (!this.isDaily && this.score >= this.trackObj.target) {
+            if (this.trackObj.id === 10) {
+              cashEarned += 1500;
+              showToast(t('tougeCleared'));
+              Platform.happytime();
+            } else if (this.trackObj.id >= Profile.unlockedTrack && Profile.unlockedTrack < 10) {
+              Profile.unlockedTrack++;
+              Profile.selectedTrack = Profile.unlockedTrack;
+              if (Profile.unlockedTrack >= 5) unlockTrophy('tr_track5');
+              if (Profile.unlockedTrack >= 10) unlockTrophy('tr_track10');
+              showToast(t('targetBeat'));
+              Platform.happytime();
+            }
+          }
+          if (this.isDaily && Profile.dailyDate !== getTodayUTC()) {
+            Profile.dailyDate = getTodayUTC();
+            cashEarned += 600;
+            showToast(t('dailyBonus'));
+          }
+        }
+
+        cashEarned = Math.max(0, Math.floor(cashEarned));
+        this.lastCashEarned = cashEarned;
+        Profile.cash += cashEarned;
+        if (this.score > Profile.bestScore) Profile.bestScore = this.score;
+        Platform.saveData(Profile);
+
+        document.getElementById('sum-title').textContent = reason === 'wrecked' ? t('wrecked') : t('finish');
+        const targetStatus = this.score >= this.trackObj.target ? t('targetCleared') : `${t('targetWord')} ${fmtNum(this.trackObj.target)}`;
+        document.getElementById('sum-sub').textContent = `T${this.trackObj.id} • ${this.trackObj.name} (${targetStatus})`;
+        document.getElementById('sum-score').textContent = fmtNum(this.score);
+        document.getElementById('sum-cash').textContent = `+$${fmtNum(cashEarned)}`;
+        document.getElementById('sum-chain').textContent = `×${this.maxChain}`;
+        document.getElementById('sum-apex').textContent = String(this.apexCount);
+
+        const aff = countAffordableGarage();
+        const sgb = document.getElementById('sum-gar-badge');
+        sgb.textContent = aff; sgb.classList.toggle('show', aff > 0);
+
+        const rBtn = document.getElementById('btn-reward-2x');
+        rBtn.style.display = (Platform.rewardedSupported && cashEarned > 0) ? 'inline-flex' : 'none';
+        rBtn.disabled = false;
+        showOverlay('screen-summary');
+      },
+
+      nearestTrackPoint(x, y, hintIdx) {
+        const pts = this.circuit.pts;
+        const n = pts.length;
+        let bestI = hintIdx % n, bestD = 1e12;
+        for (let off = -16; off <= 24; off++) {
+          const i = (hintIdx + off + n) % n;
+          const d = (pts[i].x - x) ** 2 + (pts[i].y - y) ** 2;
+          if (d < bestD) { bestD = d; bestI = i; }
+        }
+        const fallbackThresh = (this.circuit.roadHalf * 1.4) ** 2;
+        if (bestD > fallbackThresh) {
+          for (let i = 0; i < n; i++) {
+            const d = (pts[i].x - x) ** 2 + (pts[i].y - y) ** 2;
+            if (d < bestD) { bestD = d; bestI = i; }
+          }
+        }
+        return { idx: bestI, dist: Math.sqrt(bestD), pt: pts[bestI] };
+      },
+
+      update(dt) {
+        if (Platform.isFrozen()) {
+          AudioSys.updateEngine(0, false, false);
+          return;
+        }
+        if (this.state === 'PAUSED' || this.state === 'SUMMARY' || this.state === 'GARAGE') return;
+
+        this.elapsed += dt;
+        if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 34);
+        const isDemo = this.state === 'TITLE';
+        const c = this.car;
+        const carCfg = getCar();
+        const maxSpd = (430 + 30 * getTune('eng')) * carCfg.spd;
+        const driftScoreMult = (1 + 0.15 * getTune('tires')) * carCfg.drift;
+        const nitroPower = (1 + 0.20 * getTune('nitro')) * carCfg.nitro;
+
+        let steer = 0, brake = false, useNitro = false;
+        if (isDemo) {
+          const look = this.circuit.pts[(c.wpIdx + 8) % this.circuit.pts.length];
+          const targetAng = Math.atan2(look.y - c.y, look.x - c.x);
+          let da = targetAng - c.ang;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          steer = Math.max(-1, Math.min(1, da * 2.4));
+        } else {
+          if (keys.KeyA || keys.ArrowLeft || touch.left) steer -= 1;
+          if (keys.KeyD || keys.ArrowRight || touch.right) steer += 1;
+          if (keys.KeyS || keys.ArrowDown) brake = true;
+          if ((keys.Space || keys.ShiftLeft || keys.ShiftRight || touch.nitro) && c.nitro > 4) useNitro = true;
+        }
+
+        const turnRate = (2.85 + (Math.abs(c.driftAng) > 0.25 ? 0.55 : 0)) * (brake ? 1.15 : 1.0);
+        c.ang += steer * turnRate * dt;
+
+        const targetSpd = useNitro ? maxSpd * 1.38 : (brake ? maxSpd * 0.45 : maxSpd);
+        const accel = useNitro ? 620 : (brake ? 460 : 340);
+        const fx = Math.cos(c.ang), fy = Math.sin(c.ang);
+        const fwdVel = c.vx * fx + c.vy * fy;
+        const sideVel = -c.vx * fy + c.vy * fx;
+
+        const newFwd = fwdVel + Math.max(-accel * dt, Math.min(accel * dt, targetSpd - fwdVel));
+        const grip = Math.abs(steer) > 0.1 ? 3.2 : 5.4;
+        const newSide = sideVel * Math.exp(-grip * dt);
+
+        c.vx = fx * newFwd - fy * newSide;
+        c.vy = fy * newFwd + fx * newSide;
+        c.speed = Math.hypot(c.vx, c.vy);
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+
+        const velAng = Math.atan2(c.vy, c.vx);
+        let slip = c.ang - velAng;
+        while (slip > Math.PI) slip -= Math.PI * 2;
+        while (slip < -Math.PI) slip += Math.PI * 2;
+        c.driftAng = slip;
+
+        if (useNitro) {
+          c.nitro = Math.max(0, c.nitro - 32 * dt);
+          if (this.sparks.length < 120) {
+            this.sparks.push({ x: c.x - fx * 22, y: c.y - fy * 22, vx: -fx * 220 + (Math.random() - 0.5) * 60, vy: -fy * 220 + (Math.random() - 0.5) * 60, col: '#38bdf8', r: 4, life: 0.22 });
+          }
+          if (Math.random() < 0.15) AudioSys.nitro();
+        }
+        c.nitroActive = useNitro;
+
+        const isDrifting = Math.abs(slip) > 0.24 && c.speed > 170;
+        if (isDrifting) {
+          const rx = c.x - fx * 14, ry = c.y - fy * 14;
+          const px = -fy * 8, py = fx * 8;
+          this.skids.push({ x1: rx + px, y1: ry + py, x2: rx - px, y2: ry - py, life: 5.5 });
+          if (this.skids.length > 260) this.skids.shift();
+          if (this.smoke.length < 90) {
+            this.smoke.push({ x: rx + (Math.random() - 0.5) * 14, y: ry + (Math.random() - 0.5) * 14, r: 6 + Math.random() * 6, life: 0.55 });
+          }
+          if (!isDemo) {
+            const ptsAdd = Math.abs(slip) * c.speed * 0.48 * driftScoreMult * dt;
+            this.bankScore += ptsAdd;
+            this.chainTimer = 2.2;
+            c.nitro = Math.min(100, c.nitro + 12 * nitroPower * dt);
+            const newChain = Math.min(10, 1 + Math.floor(this.bankScore / 420));
+            if (newChain > this.chain) {
+              this.chain = newChain;
+              if (this.chain > this.maxChain) this.maxChain = this.chain;
+              if (this.chain >= 5) unlockTrophy('tr_chain5');
+            }
+          }
+        } else if (!isDemo && this.bankScore > 0) {
+          this.chainTimer -= dt;
+          if (this.chainTimer <= 0) {
+            this.score += Math.floor(this.bankScore * this.chain);
+            this.bankScore = 0;
+            this.chain = 1;
+            AudioSys.bank();
+          }
+        }
+
+        // Track Boundary Collision, Signed Lap Progress & Wrong-Way Detection
+        const near = this.nearestTrackPoint(c.x, c.y, c.wpIdx);
+        const prevWp = c.wpIdx;
+        c.wpIdx = near.idx;
+
+        if (!isDemo) {
+          const n = this.circuit.pts.length;
+          let delta = c.wpIdx - prevWp;
+          if (delta < -n / 2) delta += n;
+          if (delta > n / 2) delta -= n;
+          if (delta > -30 && delta < 30) this.progressIdx = Math.max(0, this.progressIdx + delta);
+          if (this.progressIdx >= n) {
+            this.progressIdx -= n;
+            this.lap++;
+            AudioSys.lap();
+            if (this.lap > this.maxLaps) {
+              this.endRace('finish');
+              return;
+            }
+            showToast(`${t('lapWord')} ${this.lap}/${this.maxLaps}`);
+          }
+
+          const align = Math.cos(c.ang - near.pt.ang);
+          if (align < -0.35 && c.speed > 90) this.wrongWayTimer += dt;
+          else this.wrongWayTimer = 0;
+        }
+
+        if (c.invuln > 0) c.invuln -= dt;
+        const maxOff = this.circuit.roadHalf - 14;
+        if (near.dist > maxOff) {
+          const dx = near.pt.x - c.x, dy = near.pt.y - c.y;
+          const d = Math.hypot(dx, dy) || 1;
+          c.x = near.pt.x - (dx / d) * maxOff;
+          c.y = near.pt.y - (dy / d) * maxOff;
+          c.vx *= 0.72; c.vy *= 0.72;
+          if (!isDemo && c.invuln <= 0) {
+            c.hp -= 10; c.invuln = 0.55; this.shake = 9; AudioSys.bump();
+            this.bankScore *= 0.6;
+            for (let i = 0; i < 8; i++) this.sparks.push({ x: c.x, y: c.y, vx: (Math.random() - 0.5) * 260, vy: (Math.random() - 0.5) * 260, col: '#fbbf24', r: 3, life: 0.35 });
+            if (c.hp <= 0) { c.hp = 0; this.endRace('wrecked'); return; }
+          }
+        }
+
+        // Apex Kiss Bonus Check
+        if (!isDemo) {
+          for (const ap of this.circuit.apexes) {
+            if (ap.cd > 0) { ap.cd -= dt; continue; }
+            if (isDrifting && Math.hypot(c.x - ap.x, c.y - ap.y) < 58) {
+              ap.cd = 4.0;
+              this.apexCount++;
+              this.bankScore += 250;
+              c.nitro = Math.min(100, c.nitro + 22);
+              AudioSys.apex();
+              this.floats.push({ x: ap.x, y: ap.y - 16, txt: t('apexKiss'), col: '#fde047', life: 0.9 });
+              for (let i = 0; i < 12; i++) this.sparks.push({ x: ap.x, y: ap.y, vx: (Math.random() - 0.5) * 240, vy: (Math.random() - 0.5) * 240, col: '#fb923c', r: 3.5, life: 0.4 });
+              if (this.apexCount >= 5) unlockTrophy('tr_apex5');
+            }
+          }
+        }
+
+        // Police Interceptors
+        if (!isDemo) {
+          for (const p of this.police) {
+            if (p.cd > 0) p.cd -= dt;
+            const dCar = Math.hypot(c.x - p.x, c.y - p.y);
+            const target = dCar < 360 ? c : this.circuit.pts[(p.wp + 5) % this.circuit.pts.length];
+            const ang = Math.atan2(target.y - p.y, target.x - p.x);
+            p.ang = ang;
+            const pSpd = Math.min(maxSpd * 0.86, 360 + this.trackObj.id * 12);
+            p.x += Math.cos(ang) * pSpd * dt;
+            p.y += Math.sin(ang) * pSpd * dt;
+            p.wp = this.nearestTrackPoint(p.x, p.y, p.wp).idx;
+
+            if (dCar < 34 && p.cd <= 0) {
+              p.cd = 1.4;
+              if (useNitro) {
+                this.bankScore += 400;
+                this.shake = 12; AudioSys.takedown();
+                this.floats.push({ x: p.x, y: p.y - 20, txt: t('takedownTxt'), col: '#38bdf8', life: 0.9 });
+                p.x -= Math.cos(ang) * 90; p.y -= Math.sin(ang) * 90;
+              } else if (c.invuln <= 0) {
+                c.hp -= 16; c.invuln = 0.7; this.shake = 11; AudioSys.bump();
+                if (c.hp <= 0) { c.hp = 0; this.endRace('wrecked'); return; }
+              }
+            }
+          }
+        }
+
+        const camLeadX = c.x + c.vx * 0.24, camLeadY = c.y + c.vy * 0.24;
+        this.cam.x += (camLeadX - this.cam.x) * Math.min(1, dt * 6);
+        this.cam.y += (camLeadY - this.cam.y) * Math.min(1, dt * 6);
+        const targetZoom = Math.min(W, H) < 520 ? 0.66 : (useNitro ? 0.82 : 0.90);
+        this.cam.zoom += (targetZoom - this.cam.zoom) * Math.min(1, dt * 4);
+
+        for (let i = this.skids.length - 1; i >= 0; i--) { this.skids[i].life -= dt; if (this.skids[i].life <= 0) this.skids.splice(i, 1); }
+        for (let i = this.smoke.length - 1; i >= 0; i--) { this.smoke[i].r += 24 * dt; this.smoke[i].life -= dt; if (this.smoke[i].life <= 0) this.smoke.splice(i, 1); }
+        for (let i = this.sparks.length - 1; i >= 0; i--) { const sp = this.sparks[i]; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.life -= dt; if (sp.life <= 0) this.sparks.splice(i, 1); }
+        for (let i = this.floats.length - 1; i >= 0; i--) { this.floats[i].y -= 42 * dt; this.floats[i].life -= dt; if (this.floats[i].life <= 0) this.floats.splice(i, 1); }
+
+        if (!isDemo) {
+          AudioSys.updateEngine(Math.min(1, c.speed / maxSpd), isDrifting, useNitro, slip);
+          this.updateHUD();
+        }
+      },
+
+      updateHUD() {
+        const c = this.car;
+        const nPct = Math.round(c.nitro);
+        document.getElementById('hud-nitro-txt').textContent = `${nPct}%`;
+        document.getElementById('hud-nitro-bar').style.width = `${nPct}%`;
+        const hpPct = Math.max(0, Math.round((c.hp / Math.max(1, c.maxHp)) * 100));
+        document.getElementById('hud-hp-txt').textContent = `${hpPct}%`;
+        document.getElementById('hud-hp-bar').style.width = `${hpPct}%`;
+
+        document.getElementById('hud-score').textContent = fmtNum(this.score);
+        document.getElementById('hud-lap').textContent = `${t('lapWord')} ${Math.min(this.lap, this.maxLaps)}/${this.maxLaps}`;
+        document.getElementById('hud-spd').textContent = `${Math.round(c.speed * 0.48)} ${t('spdWord')}`;
+
+        const dh = document.getElementById('drift-hud');
+        if (this.bankScore > 15) {
+          dh.classList.add('visible');
+          document.getElementById('drift-pts').textContent = `+${fmtNum(this.bankScore)} ×${this.chain}`;
+        } else dh.classList.remove('visible');
+
+        document.getElementById('wrong-way').classList.toggle('visible', this.wrongWayTimer > 0.55);
+
+        const dkn = document.getElementById('dk-nitro');
+        dkn.classList.toggle('ready', nPct >= 25);
+        document.getElementById('dk-nitro-txt').textContent = `${t('nitro')} ${nPct}%`;
+      },
+
+      draw() {
+        const tr = this.trackObj;
+        ctx.save();
+        ctx.fillStyle = tr.ground;
+        ctx.fillRect(0, 0, W, H);
+
+        if (this.shake > 0) ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
+        ctx.translate(W * 0.5, H * 0.5);
+        ctx.scale(this.cam.zoom, this.cam.zoom);
+        ctx.translate(-this.cam.x, -this.cam.y);
+
+        // Stylized terrain grid
+        ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+        ctx.lineWidth = 2;
+        const gx0 = Math.floor((this.cam.x - 1600) / 140) * 140;
+        const gy0 = Math.floor((this.cam.y - 1200) / 140) * 140;
+        ctx.beginPath();
+        for (let x = gx0; x < gx0 + 3200; x += 140) { ctx.moveTo(x, gy0); ctx.lineTo(x, gy0 + 2400); }
+        for (let y = gy0; y < gy0 + 2400; y += 140) { ctx.moveTo(gx0, y); ctx.lineTo(gx0 + 3200, y); }
+        ctx.stroke();
+
+        // Distinct Biome Scenery Props
+        for (const pr of this.circuit.props) {
+          if (Math.abs(pr.x - this.cam.x) > W / this.cam.zoom && Math.abs(pr.y - this.cam.y) > H / this.cam.zoom) continue;
+          drawBiomeProp(ctx, pr, tr.prop, tr.accent, this.elapsed);
+        }
+
+        // Circuit Ribbon
+        const pts = this.circuit.pts;
+        const traceLoop = () => {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+          ctx.closePath();
+        };
+
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        traceLoop(); ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = this.circuit.roadHalf * 2 + 28; ctx.stroke();
+        traceLoop(); ctx.strokeStyle = tr.curb1; ctx.lineWidth = this.circuit.roadHalf * 2 + 14; ctx.stroke();
+        traceLoop(); ctx.strokeStyle = tr.curb2; ctx.lineWidth = this.circuit.roadHalf * 2 + 14; ctx.setLineDash([28, 28]); ctx.stroke(); ctx.setLineDash([]);
+        traceLoop(); ctx.strokeStyle = tr.road; ctx.lineWidth = this.circuit.roadHalf * 2 - 4; ctx.stroke();
+        traceLoop(); ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 4; ctx.setLineDash([26, 30]); ctx.stroke(); ctx.setLineDash([]);
+
+        // Start / Finish Checkered Line
+        const p0 = pts[0];
+        ctx.save();
+        ctx.translate(p0.x, p0.y); ctx.rotate(p0.ang);
+        for (let row = -5; row < 5; row++) {
+          ctx.fillStyle = row % 2 === 0 ? '#fff' : '#111';
+          ctx.fillRect(-10, row * 22, 10, 22);
+          ctx.fillStyle = row % 2 === 0 ? '#111' : '#fff';
+          ctx.fillRect(0, row * 22, 10, 22);
+        }
+        ctx.restore();
+
+        // Apex Kiss Glowing Cones with Pulse Ring
+        for (const ap of this.circuit.apexes) {
+          ctx.save();
+          ctx.translate(ap.x, ap.y);
+          if (ap.cd <= 0) {
+            const pulseR = 14 + ((this.elapsed * 20) % 14);
+            ctx.strokeStyle = `rgba(251, 191, 36, ${(1 - (pulseR - 14) / 14).toFixed(2)})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(0, 0, pulseR, 0, Math.PI * 2); ctx.stroke();
+          }
+          ctx.fillStyle = ap.cd > 0 ? 'rgba(251,191,36,0.25)' : '#fbbf24';
+          ctx.shadowColor = '#f97316'; ctx.shadowBlur = ap.cd > 0 ? 0 : 16;
+          ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+          ctx.restore();
+        }
+
+        // Persistent Dual Tire Skidmarks
+        ctx.fillStyle = 'rgba(10, 8, 12, 0.52)';
+        for (const sk of this.skids) {
+          ctx.globalAlpha = Math.min(0.55, sk.life * 0.14);
+          ctx.beginPath(); ctx.arc(sk.x1, sk.y1, 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(sk.x2, sk.y2, 4.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Billowing Tire Smoke
+        for (const sm of this.smoke) {
+          ctx.globalAlpha = Math.max(0, sm.life * 0.65);
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath(); ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        for (const p of this.police) {
+          drawCarSprite(ctx, p.x, p.y, p.ang, '#0f172a', '#ffffff', true, false, this.elapsed);
+        }
+
+        const c = this.car;
+        if (!(c.invuln > 0 && Math.floor(this.elapsed * 18) % 2 === 0)) {
+          drawCarSprite(ctx, c.x, c.y, c.ang, c.col, c.stripe, false, !!c.nitroActive, this.elapsed);
+        }
+
+        for (const sp of this.sparks) {
+          ctx.globalAlpha = Math.max(0, sp.life * 2.5);
+          ctx.fillStyle = sp.col;
+          ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        ctx.textAlign = 'center';
+        ctx.font = '900 18px monospace';
+        for (const fl of this.floats) {
+          ctx.globalAlpha = Math.min(1, fl.life * 1.5);
+          ctx.fillStyle = fl.col;
+          ctx.fillText(fl.txt, fl.x, fl.y);
+        }
+        ctx.globalAlpha = 1;
+        ctx.restore();
+
+        // Screen-space Effects: Nitro Speed Lines, Low-Chassis Warning & Corner Minimap
+        if (this.state === 'PLAYING') {
+          if (c.nitroActive) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(125, 211, 252, 0.28)';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 12; i++) {
+              const a = (i / 12) * Math.PI * 2 + (this.elapsed * 14) % 0.5;
+              const r0 = Math.min(W, H) * 0.42;
+              const r1 = Math.max(W, H) * 0.72;
+              ctx.beginPath();
+              ctx.moveTo(W * 0.5 + Math.cos(a) * r0, H * 0.5 + Math.sin(a) * r0);
+              ctx.lineTo(W * 0.5 + Math.cos(a) * r1, H * 0.5 + Math.sin(a) * r1);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          if (c.hp / Math.max(1, c.maxHp) < 0.30) {
+            const pulse = 0.16 + 0.12 * Math.sin(this.elapsed * 10);
+            const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.3, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+            vig.addColorStop(0, 'rgba(0,0,0,0)');
+            vig.addColorStop(1, `rgba(239, 68, 68, ${pulse.toFixed(2)})`);
+            ctx.fillStyle = vig;
+            ctx.fillRect(0, 0, W, H);
+          }
+
+          drawMinimap(ctx, this);
+        }
+      }
+    };
+
+    function drawBiomeProp(c, pr, kind, accent, elapsed) {
+      c.save();
+      c.translate(pr.x, pr.y);
+      c.rotate(pr.r);
+      const s = pr.s;
+      if (kind === 'canyon' || kind === 'dune') {
+        c.fillStyle = kind === 'canyon' ? 'rgba(67, 20, 7, 0.7)' : 'rgba(120, 53, 15, 0.55)';
+        c.beginPath(); c.arc(0, 0, s, 0, Math.PI * 2); c.fill();
+        c.fillStyle = kind === 'canyon' ? '#9a3412' : '#d97706';
+        c.beginPath(); c.arc(-s * 0.15, -s * 0.15, s * 0.65, 0, Math.PI * 2); c.fill();
+      } else if (kind === 'neon') {
+        c.fillStyle = '#0f172a';
+        c.fillRect(-s * 0.55, -s * 0.55, s * 1.1, s * 1.1);
+        c.strokeStyle = pr.v % 2 === 0 ? '#ec4899' : '#22d3ee';
+        c.lineWidth = 2.5;
+        c.strokeRect(-s * 0.55, -s * 0.55, s * 1.1, s * 1.1);
+      } else if (kind === 'pine' || kind === 'cypress') {
+        c.fillStyle = kind === 'pine' ? '#e2e8f0' : '#365314';
+        c.beginPath(); c.arc(0, 0, s * 0.85, 0, Math.PI * 2); c.fill();
+        c.fillStyle = kind === 'pine' ? '#475569' : '#65a30d';
+        c.beginPath(); c.arc(0, 0, s * 0.48, 0, Math.PI * 2); c.fill();
+      } else if (kind === 'lava') {
+        c.fillStyle = '#1c1917';
+        c.beginPath(); c.arc(0, 0, s, 0, Math.PI * 2); c.fill();
+        c.fillStyle = Math.sin(elapsed * 4 + pr.v) > 0 ? '#f97316' : '#ef4444';
+        c.beginPath(); c.arc(0, 0, s * 0.42, 0, Math.PI * 2); c.fill();
+      } else if (kind === 'sakura') {
+        c.fillStyle = 'rgba(244, 114, 182, 0.72)';
+        c.beginPath(); c.arc(0, 0, s * 0.85, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#fbcfe8';
+        c.beginPath(); c.arc(s * 0.2, -s * 0.2, s * 0.45, 0, Math.PI * 2); c.fill();
+      } else {
+        // coast, jungle, palm
+        c.fillStyle = 'rgba(6, 78, 59, 0.65)';
+        c.beginPath(); c.arc(0, 0, s * 0.9, 0, Math.PI * 2); c.fill();
+        c.fillStyle = accent;
+        c.globalAlpha = 0.55;
+        c.beginPath(); c.arc(0, 0, s * 0.42, 0, Math.PI * 2); c.fill();
+      }
+      c.restore();
+    }
+
+    function drawMinimap(c, game) {
+      const mw = 122, mh = 90;
+      const mx = 14;
+      const my = H - mh - (Platform.isMobile ? 102 : 14);
+      const b = game.circuit.bounds;
+      const bw = Math.max(1, b.maxX - b.minX + 300);
+      const bh = Math.max(1, b.maxY - b.minY + 300);
+      const sc = Math.min((mw - 16) / bw, (mh - 16) / bh);
+      const cx = mx + mw * 0.5 - ((b.minX + b.maxX) * 0.5) * sc;
+      const cy = my + mh * 0.5 - ((b.minY + b.maxY) * 0.5) * sc;
+
+      c.save();
+      c.fillStyle = 'rgba(14, 10, 20, 0.78)';
+      c.strokeStyle = 'rgba(251, 146, 60, 0.35)';
+      c.lineWidth = 1.5;
+      drawRoundRect(c, mx, my, mw, mh, 11);
+      c.fill(); c.stroke();
+
+      const pts = game.circuit.pts;
+      c.strokeStyle = 'rgba(255, 247, 237, 0.45)';
+      c.lineWidth = 3;
+      c.beginPath();
+      for (let i = 0; i < pts.length; i += 2) {
+        const px = cx + pts[i].x * sc, py = cy + pts[i].y * sc;
+        if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+      }
+      c.closePath();
+      c.stroke();
+
+      // Apex markers
+      c.fillStyle = 'rgba(251, 191, 36, 0.8)';
+      for (const ap of game.circuit.apexes) {
+        if (ap.cd <= 0) {
+          c.beginPath(); c.arc(cx + ap.x * sc, cy + ap.y * sc, 2.2, 0, Math.PI * 2); c.fill();
+        }
+      }
+
+      // Police dots
+      for (const p of game.police) {
+        c.fillStyle = Math.floor(game.elapsed * 8) % 2 === 0 ? '#ef4444' : '#38bdf8';
+        c.beginPath(); c.arc(cx + p.x * sc, cy + p.y * sc, 3.2, 0, Math.PI * 2); c.fill();
+      }
+
+      // Player heading arrow
+      const px = cx + game.car.x * sc, py = cy + game.car.y * sc;
+      c.translate(px, py);
+      c.rotate(game.car.ang);
+      c.fillStyle = '#fbbf24';
+      c.beginPath(); c.moveTo(5.5, 0); c.lineTo(-4, -3.5); c.lineTo(-4, 3.5); c.closePath(); c.fill();
+      c.restore();
+    }
+
+    function drawRoundRect(c, x, y, w, h, r) {
+      if (typeof c.roundRect === 'function') {
+        c.beginPath(); c.roundRect(x, y, w, h, r); return;
+      }
+      c.beginPath();
+      c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+      c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+      c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
+    }
+
+    function drawCarSprite(c, x, y, ang, bodyCol, stripeCol, isPolice, isNitro, elapsed) {
+      c.save();
+      c.translate(x, y); c.rotate(ang);
+      if (isNitro) {
+        const fl = 14 + Math.sin(elapsed * 55) * 6;
+        c.fillStyle = '#38bdf8'; c.shadowColor = '#0ea5e9'; c.shadowBlur = 14;
+        c.beginPath(); c.moveTo(-24, -8); c.lineTo(-24 - fl, -5.5); c.lineTo(-24, -3); c.closePath(); c.fill();
+        c.beginPath(); c.moveTo(-24, 3); c.lineTo(-24 - fl, 5.5); c.lineTo(-24, 8); c.closePath(); c.fill();
+        c.shadowBlur = 0;
+      }
+      c.fillStyle = 'rgba(0,0,0,0.45)';
+      drawRoundRect(c, -22, -11, 48, 28, 7); c.fill();
+      c.fillStyle = bodyCol;
+      c.strokeStyle = 'rgba(255,255,255,0.45)'; c.lineWidth = 1.8;
+      drawRoundRect(c, -24, -13, 48, 26, 7); c.fill(); c.stroke();
+      c.fillStyle = stripeCol;
+      c.fillRect(-22, -3, 44, 6);
+      c.fillStyle = '#0f172a';
+      drawRoundRect(c, -9, -9, 20, 18, 4); c.fill();
+      c.fillStyle = '#111827';
+      c.fillRect(-24, -13, 5, 26);
+      c.fillStyle = '#fef08a';
+      c.fillRect(21, -10, 3, 5); c.fillRect(21, 5, 3, 5);
+      c.fillStyle = '#ef4444';
+      c.fillRect(-25, -10, 2, 5); c.fillRect(-25, 5, 2, 5);
+      if (isPolice) {
+        const flash = Math.floor(elapsed * 12) % 2 === 0;
+        c.fillStyle = flash ? '#ef4444' : '#38bdf8';
+        c.shadowColor = c.fillStyle; c.shadowBlur = 14;
+        c.fillRect(-2, -9, 5, 9);
+        c.fillStyle = flash ? '#38bdf8' : '#ef4444';
+        c.fillRect(-2, 0, 5, 9);
+      }
+      c.restore();
+    }
+
+    function fmtNum(n) {
+      if (!Number.isFinite(n)) return '0';
+      if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+      if (n >= 1e4) return (n / 1e3).toFixed(1) + 'K';
+      return Math.floor(n).toString();
+    }
+
+    /* ==================== UI & GARAGE ==================== */
+    function showOverlay(id) {
+      document.querySelectorAll('.overlay').forEach(el => el.classList.remove('active'));
+      if (id) document.getElementById(id).classList.add('active');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function applyLocalization() {
+      document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
+      document.getElementById('control-hint').textContent = Platform.isMobile ? t('hintMobile') : t('hintDesktop');
+      document.querySelectorAll('.lang-chip').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+      refreshTitle();
+      if (Game.state === 'GARAGE') renderGarage();
+      if (Game.state === 'PLAYING') Game.updateHUD();
+    }
+
+    function refreshTitle() {
+      document.getElementById('title-cash').textContent = `$${fmtNum(Profile.cash)}`;
+      document.getElementById('title-best').textContent = fmtNum(Profile.bestScore);
+      document.getElementById('title-car').textContent = getCar().name;
+
+      const aff = countAffordableGarage();
+      const tgb = document.getElementById('title-gar-badge');
+      tgb.textContent = aff; tgb.classList.toggle('show', aff > 0);
+
+      const sel = TRACKS[Math.max(0, (Profile.selectedTrack || 1) - 1)] || TRACKS[0];
+      const bb = document.getElementById('biome-banner');
+      bb.textContent = `T${sel.id} • ${sel.name}  (${t('targetWord')} ${fmtNum(sel.target)})`;
+      bb.style.color = sel.accent;
+
+      const tg = document.getElementById('title-tracks');
+      tg.innerHTML = '';
+      for (const tr of TRACKS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'track-btn' + (Profile.selectedTrack === tr.id ? ' active' : '');
+        btn.disabled = tr.id > Profile.unlockedTrack;
+        btn.innerHTML = `<span>T${tr.id}</span><span style="font-size:9px;opacity:.75;">${tr.id > Profile.unlockedTrack ? '🔒' : `${tr.laps}L`}</span>`;
+        btn.addEventListener('click', () => {
+          AudioSys.unlock(); AudioSys.click();
+          Profile.selectedTrack = tr.id;
+          Game.trackObj = tr; Game.circuit = generateCircuit(tr.seed); Game.setupCarOnStart();
+          Platform.saveData(Profile); refreshTitle();
+        });
+        tg.appendChild(btn);
+      }
+    }
+
+    function openGarage() {
+      Game.state = 'GARAGE';
+      showOverlay('screen-garage');
+      renderGarage();
+    }
+
+    function renderGarage() {
+      document.getElementById('gar-cash').textContent = `$${fmtNum(Profile.cash)}`;
+      const grid = document.getElementById('gar-grid');
+      grid.innerHTML = '';
+
+      if (Game.activeGarTab === 'cars') {
+        for (const car of CARS) {
+          const owned = Profile.ownedCars.includes(car.id);
+          const eq = Profile.activeCar === car.id;
+          const canBuy = !owned && Profile.cash >= car.cost;
+          const card = document.createElement('div');
+          card.className = 'gar-item' + (eq ? ' selected' : (canBuy ? ' can-buy' : ''));
+          card.innerHTML = `
+            <div>
+              <div class="gar-top">
+                <div class="gar-name">
+                  <span class="car-swatch" style="background:${car.col};">
+                    <span class="car-swatch-stripe" style="background:${car.stripe};"></span>
+                    <span class="car-swatch-cab"></span>
+                  </span>
+                  <span style="color:${car.col};">${car.name}</span>
+                </div>
+                <div class="gar-tag">SPD ${Math.round(car.spd * 100)}</div>
+              </div>
+              <div class="gar-desc" style="margin-top:6px;">Drift ×${car.drift.toFixed(2)} • Nitro ×${car.nitro.toFixed(2)}</div>
+            </div>
+            <button type="button" class="gar-buy" ${(!owned && !canBuy) || eq ? 'disabled' : ''}>
+              ${eq ? t('active') : (owned ? t('owned') : `$${fmtNum(car.cost)}`)}
+            </button>
+          `;
+          card.querySelector('button').addEventListener('click', () => {
+            AudioSys.unlock();
+            if (owned) { Profile.activeCar = car.id; AudioSys.buy(); Platform.saveData(Profile); renderGarage(); return; }
+            if (Profile.cash < car.cost) return;
+            Profile.cash -= car.cost; Profile.ownedCars.push(car.id); Profile.activeCar = car.id;
+            AudioSys.buy(); Platform.saveData(Profile); renderGarage();
+          });
+          grid.appendChild(card);
+        }
+      } else if (Game.activeGarTab === 'tuning') {
+        for (const u of TUNING) {
+          const lvl = getTune(u.id), maxed = lvl >= u.max, cost = getTuneCost(u), canBuy = !maxed && Profile.cash >= cost;
+          const card = document.createElement('div');
+          card.className = 'gar-item' + (canBuy ? ' can-buy' : '');
+          card.innerHTML = `
+            <div>
+              <div class="gar-top"><div class="gar-name">${u.name[lang] || u.name.en}</div><div class="gar-tag">${lvl}/${u.max}</div></div>
+              <div class="gar-desc">${u.desc[lang] || u.desc.en}</div>
+            </div>
+            <button type="button" class="gar-buy" ${!canBuy ? 'disabled' : ''}>${maxed ? t('maxed') : `$${fmtNum(cost)}`}</button>
+          `;
+          card.querySelector('button').addEventListener('click', () => {
+            AudioSys.unlock();
+            if (maxed || Profile.cash < cost) return;
+            Profile.cash -= cost; Profile.tuning[u.id] = lvl + 1;
+            AudioSys.buy(); Platform.saveData(Profile); renderGarage();
+          });
+          grid.appendChild(card);
+        }
+      } else {
+        for (const tr of TROPHIES) {
+          const done = !!Profile.trophies[tr.id];
+          const card = document.createElement('div');
+          card.className = 'gar-item' + (done ? ' selected' : '');
+          card.innerHTML = `
+            <div>
+              <div class="gar-top"><div class="gar-name">${done ? '🏆 ' : '🔒 '}${tr.name[lang] || tr.name.en}</div><div class="gar-tag">+$${tr.reward}</div></div>
+              <div class="gar-desc">${tr.desc[lang] || tr.desc.en}</div>
+            </div>
+          `;
+          grid.appendChild(card);
+        }
+      }
+    }
+
+    function returnToTitle() {
+      Game.state = 'TITLE';
+      Platform.gameplayStop();
+      AudioSys.updateEngine(0, false, false);
+      document.getElementById('hud').style.display = 'none';
+      document.getElementById('touch-controls').classList.remove('visible');
+      document.getElementById('desktop-keys').classList.remove('visible');
+      document.getElementById('drift-hud').classList.remove('visible');
+      document.getElementById('wrong-way').classList.remove('visible');
+      Game.initDemo();
+      refreshTitle();
+      showOverlay('screen-title');
+    }
+
+    /* ==================== BUTTON & MULTI-TOUCH WIRING ==================== */
+    document.getElementById('btn-play').addEventListener('click', () => { AudioSys.click(); Game.startRace(false); });
+    document.getElementById('btn-daily').addEventListener('click', () => { AudioSys.click(); Game.startRace(true); });
+    document.getElementById('btn-garage').addEventListener('click', () => { AudioSys.unlock(); AudioSys.click(); openGarage(); });
+    document.getElementById('btn-bgm').addEventListener('click', () => AudioSys.toggleBgm());
+    document.getElementById('btn-mute').addEventListener('click', () => AudioSys.toggleMute());
+    document.getElementById('btn-pause').addEventListener('click', () => { AudioSys.click(); Game.setUserPaused(true); });
+    document.getElementById('btn-resume').addEventListener('click', () => { AudioSys.click(); Game.setUserPaused(false); });
+    document.getElementById('btn-pause-close').addEventListener('click', () => { AudioSys.click(); Game.setUserPaused(false); });
+    document.getElementById('btn-pause-restart').addEventListener('click', () => { AudioSys.click(); Game.startRace(Game.isDaily); });
+    document.getElementById('btn-pause-menu').addEventListener('click', () => { AudioSys.click(); returnToTitle(); });
+    document.getElementById('btn-sum-close').addEventListener('click', () => { AudioSys.click(); returnToTitle(); });
+
+    document.getElementById('btn-sum-garage').addEventListener('click', () => { AudioSys.click(); Platform.showInterstitial(() => openGarage()); });
+    document.getElementById('btn-sum-next').addEventListener('click', () => { AudioSys.click(); Platform.showInterstitial(() => Game.startRace(Game.isDaily)); });
+    document.getElementById('btn-reward-2x').addEventListener('click', () => {
+      if (Game.summaryDoubled) return;
+      Platform.showRewarded((ok) => {
+        if (ok && !Game.summaryDoubled) {
+          Game.summaryDoubled = true;
+          const bonus = Math.max(0, Math.floor(Game.lastCashEarned));
+          Profile.cash += bonus;
+          Game.lastCashEarned += bonus;
+          Platform.saveData(Profile);
+          document.getElementById('sum-cash').textContent = `+$${fmtNum(Game.lastCashEarned)}`;
+          document.getElementById('btn-reward-2x').disabled = true;
+          const aff = countAffordableGarage();
+          const sgb = document.getElementById('sum-gar-badge');
+          sgb.textContent = aff; sgb.classList.toggle('show', aff > 0);
+          showToast(t('doubled'));
+        }
+      });
+    });
+
+    document.getElementById('btn-gar-home').addEventListener('click', () => { AudioSys.click(); returnToTitle(); });
+    document.getElementById('btn-gar-close').addEventListener('click', () => { AudioSys.click(); returnToTitle(); });
+    document.getElementById('btn-gar-race').addEventListener('click', () => { AudioSys.click(); Game.startRace(false); });
+    document.getElementById('gar-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab-btn'); if (!btn) return;
+      AudioSys.click();
+      Game.activeGarTab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      renderGarage();
+    });
+
+    const bindTouch = (id, key) => {
+      const el = document.getElementById(id);
+      const syncBtn = () => {
+        touch[key] = touchPointers[key].size > 0;
+        el.classList.toggle('pressed', touch[key]);
+      };
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        AudioSys.unlock();
+        touchPointers[key].add(e.pointerId);
+        syncBtn();
+      });
+      const release = (e) => {
+        touchPointers[key].delete(e.pointerId);
+        syncBtn();
+      };
+      el.addEventListener('pointerup', release);
+      el.addEventListener('pointerleave', release);
+      el.addEventListener('pointercancel', release);
+    };
+    bindTouch('tc-left', 'left'); bindTouch('tc-right', 'right'); bindTouch('tc-nitro', 'nitro');
+
+    document.querySelectorAll('.lang-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        AudioSys.unlock(); AudioSys.click();
+        lang = btn.dataset.lang;
+        Profile.lang = lang;
+        Profile.langChosen = true;
+        Platform.saveData(Profile);
+        applyLocalization();
+      });
+    });
+
+    /* ==================== STARTUP LOOP ==================== */
+    let lastTs = 0;
+    function loop(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
+      Game.update(dt);
+      Game.draw();
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('load', async () => {
+      await Platform.init();
+      Platform.setLoading(65);
+      const saved = await Platform.loadSave();
+      if (saved && typeof saved === 'object') {
+        Profile = Object.assign(defaultProfile(), saved);
+        if (!Array.isArray(Profile.ownedCars) || Profile.ownedCars.length === 0) Profile.ownedCars = ['gt86'];
+        if (!Profile.tuning || typeof Profile.tuning !== 'object') Profile.tuning = {};
+        if (!Profile.trophies || typeof Profile.trophies !== 'object') Profile.trophies = {};
+        Profile.unlockedTrack = Math.max(1, Math.min(10, Profile.unlockedTrack || 1));
+        Profile.selectedTrack = Math.max(1, Math.min(Profile.unlockedTrack, Profile.selectedTrack || 1));
+        if (Profile.lang && I18N[Profile.lang]) lang = Profile.lang;
+        AudioSys.userMuted = !!Profile.userMuted;
+        AudioSys.bgmEnabled = Profile.bgmEnabled !== false;
+      }
+      resize();
+      Game.initDemo();
+      applyLocalization();
+      AudioSys.syncMute();
+      Platform.setLoading(100);
+      requestAnimationFrame((ts) => { loop(ts); Platform.gameReady(); });
+    });
+  })();
+  </script>
+</body>
+</html>
